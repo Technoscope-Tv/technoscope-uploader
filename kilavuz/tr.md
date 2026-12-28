@@ -15,7 +15,7 @@ Yükleme sürerken başka videolarla çalışabilirsiniz.
 
 ## Word ve Excel düzeni
 - Word: satırlar listelenir. İLK başlık satırına tıklayın; devamındaki başlıklar işaretlenir ve sırayla videolara verilir. Başlığın altındaki metin açıklama olur. Videoların listede doğru sırada olduğunu önizlemede kontrol edin.
-- Excel: birden çok sayfa varsa hangisinden alınacağı sorulur. Sütun başlıkları Tarih ve Saat (istersen Dosya, Başlık, Açıklama).
+- Excel: birden çok sayfa varsa hangisinden alınacağı sorulur. Sonra ilk videonun satırına tıklarsınız; tarihler o satırdan sırayla verilir. Sütun başlıkları Tarih ve Saat (istersen Dosya, Başlık, Açıklama).
 - Saat sütununun başlığı "Türkiye Saati" ise saatler bilgisayarınızın saatine çevrilir (ör. 19:00 kışın 17:00, yazın 18:00).
 
 ## YouTube bağlantısı (Google JSON)

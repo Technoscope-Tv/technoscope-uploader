@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("YouTube, Facebook ve Instagram video yükleyici")]
-[assembly: AssemblyVersion("4.0.0.0")]
-[assembly: AssemblyFileVersion("4.0.0.0")]
+[assembly: AssemblyVersion("5.0.0.0")]
+[assembly: AssemblyFileVersion("5.0.0.0")]
 
 namespace Technoscope
 {
@@ -537,7 +537,9 @@ namespace Technoscope
                     {
                         int sayfa = SayfaSor(Dosyalar.ExcelSayfalari(d.FileName));
                         if (sayfa < 0) return;
-                        l = Dosyalar.Excel(d.FileName, videolar, out yontem, sayfa);
+                        int ilk = SatirSec(Dosyalar.ExcelTarihSatirlari(d.FileName, sayfa));
+                        if (ilk == -2) return;
+                        l = Dosyalar.Excel(d.FileName, videolar, out yontem, sayfa, ilk);
                     }
                     else
                     {
@@ -588,6 +590,27 @@ namespace Technoscope
                 f.ShowDialog(this);
             }
             return secim;
+        }
+
+        // Tarihlerin başlayacağı Excel satırı (−1: seçilecek satır yok, −2: vazgeçildi)
+        int SatirSec(List<KeyValuePair<int, string>> satirlar)
+        {
+            if (satirlar.Count < 2) return -1;
+            using (var f = new Form { Text = "Başlangıç satırını seçin", Font = Font, ClientSize = new Size(520, 560), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, StartPosition = FormStartPosition.CenterParent, Icon = Icon })
+            {
+                Yazi(f, "Listedeki ilk videonun satırına tıklayın; sonrakiler sırayla verilir.", 12, 10);
+                var kutu = new ListBox { Location = new Point(12, 36), Size = new Size(496, 470), IntegralHeight = false, BackColor = Tema.Giris, ForeColor = Metin };
+                foreach (var s in satirlar) kutu.Items.Add(s.Value);
+                var devam = Dugme("Devam", 280, 518, 110, () => { });
+                devam.DialogResult = DialogResult.OK; devam.Enabled = false;
+                var vazgec = Dugme("Vazgeç", 398, 518, 110, () => { });
+                vazgec.DialogResult = DialogResult.Cancel;
+                kutu.SelectedIndexChanged += (o, e) => devam.Enabled = kutu.SelectedIndex >= 0;
+                f.Controls.AddRange(new Control[] { kutu, devam, vazgec });
+                f.CancelButton = vazgec;
+                Tema.Uygula(f);
+                return f.ShowDialog(this) == DialogResult.OK && kutu.SelectedIndex >= 0 ? satirlar[kutu.SelectedIndex].Key : -2;
+            }
         }
 
         // Word satırları listelenir; ilk başlığa tıklanınca devamındakiler işaretlenir

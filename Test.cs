@@ -204,6 +204,10 @@ namespace Technoscope
             Kontrol(l.Count == 2 && vs[1].Zaman == new DateTime(2027, 3, 12, 18, 0, 0) && vs[0].Zaman == new DateTime(2027, 4, 15, 9, 5, 0), "Excel: tarih ve saat dosya adına göre");
 
             // İki sayfa; Türkçe sayfada Türkiye saati
+            var sec = Dosyalar.ExcelTarihSatirlari(x);
+            var kalan = Dosyalar.Excel(x, new List<Video> { new Video { Dosya = "z.mp4" } }, out y, 0, sec[1].Key);
+            Kontrol(sec.Count == 2 && kalan.Single().Tarih == new DateTime(2027, 4, 15), "Excel: seçilen satırdan başlıyor");
+
             var x2 = Path.Combine(k, "d.xlsx");
             Func<string, string> sayfa = saat => "<worksheet><sheetData><row r=\"1\">" + h("A1", "Tarih") + h("B1", saat) + "</row><row r=\"2\">" + h("A2", "15.01.2027") + h("B2", "19:00") + "</row></sheetData></worksheet>";
             Zip(x2, "xl/workbook.xml", "<workbook><sheets><sheet name=\"Almanca\"/><sheet name=\"Türkçe\"/></sheets></workbook>",

@@ -465,9 +465,39 @@ namespace Technoscope
         // Türkiye yaz saati uygulamıyor (hep UTC+3); bilgisayarın saatine çevrilir
         public static DateTime TurkiyeSaati(DateTime t) { return DateTime.SpecifyKind(t.AddHours(-3), DateTimeKind.Utc).ToLocalTime(); }
 
-        public static List<Eslesme> Excel(string dosya, List<Video> videolar, out string yontem, int sayfaNo = 0)
+        // Tarihi olan satırlar: satır numarası ve ekranda gösterilecek yazı (başlangıç seçimi için)
+        public static List<KeyValuePair<int, string>> ExcelTarihSatirlari(string dosya, int sayfaNo = 0)
         {
             var satirlar = ExcelSatirlari(dosya, sayfaNo);
+            var l = new List<KeyValuePair<int, string>>();
+            for (int i = 0; i < satirlar.Count; i++)
+            {
+                DateTime? gun = null; TimeSpan? saat = null; var yazi = new List<string>();
+                foreach (var h in satirlar[i])
+                {
+                    TimeSpan? s;
+                    var t = Tarih(h, out s);
+                    if (t != null && gun == null) gun = t;
+                    if (s != null && saat == null) saat = s;
+                    if (t == null && s == null && h != "" && !h.StartsWith("#T")) yazi.Add(h.Replace("\n", " "));
+                }
+                if (gun == null) continue;
+                yazi.Add(gun.Value.ToString("dd.MM.yyyy"));
+                if (saat != null) yazi.Add(saat.Value.ToString(@"hh\:mm"));
+                l.Add(new KeyValuePair<int, string>(i, string.Join("  ·  ", yazi)));
+            }
+            return l;
+        }
+
+        // ilkSatir: tarihler bu satırdan başlayarak sırayla verilir (başlık satırları korunur)
+        public static List<Eslesme> Excel(string dosya, List<Video> videolar, out string yontem, int sayfaNo = 0, int ilkSatir = -1)
+        {
+            var satirlar = ExcelSatirlari(dosya, sayfaNo);
+            if (ilkSatir >= 0)
+            {
+                var tarihli = ExcelTarihSatirlari(dosya, sayfaNo);
+                if (tarihli.Count > 0) satirlar = satirlar.Take(tarihli[0].Key).Concat(satirlar.Skip(ilkSatir)).ToList();
+            }
             var t = Tablo(satirlar, videolar, true, out yontem);
             yontem = "Excel: " + yontem;
             // Saat sütununun başlığında "Türkiye" yazıyorsa saatler Türkiye saatidir
