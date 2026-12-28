@@ -1,0 +1,43 @@
+# Technoscope Uploader Kılavuzu
+
+## Kullanım
+1. Videolar bölümünde "Video ekle" ya da "Klasör ekle".
+2. Videoyu seçin: başlık, açıklama, tarih (kutuyu işaretleyin), saat, platform ve YouTube oynatma listesi.
+3. İsterseniz "Word'den açıklama al" ve "Excel'den tarih al". Aktarmadan önce ne yazılacağı gösterilir.
+4. Videoları seçip (Ctrl ya da Shift ile birden çok) "Seçilenleri gönder".
+Yükleme sürerken başka videolarla çalışabilirsiniz.
+
+## Ne zaman program açık olmalı?
+- YouTube: video hemen yüklenir, YouTube seçtiğiniz saatte kendisi yayınlar.
+- Facebook: 29 güne kadar olanlar hemen yüklenip planlanır. Daha ilerisi için program açık olmalı.
+- Instagram: planlama yok. Program o saatte açık olmalı.
+- Saati geçmiş video, size sorulmadan gönderilmez.
+
+## Word ve Excel düzeni
+En kesin yol, dosyada video dosyasının adını yazmaktır.
+- Word: bir satıra video adı, altına açıklaması. İsterseniz "Başlık: ..." satırı. Tablo da olur.
+- Excel: sütun başlıkları Dosya, Tarih, Saat, Başlık, Açıklama (hepsi şart değil).
+
+## YouTube bağlantısı (Google JSON)
+1. console.cloud.google.com adresinde bir proje açın.
+2. "APIs & Services > Library": YouTube Data API v3'ü etkinleştirin.
+3. "OAuth consent screen" (Google Auth Platform): uygulama adını yazın, kullanıcı türü External. Sonra "Publish app" ile "In production" yapın; test durumunda izin 7 günde bir düşer.
+4. "Credentials > Create credentials > OAuth client ID", tür: Desktop app. JSON dosyasını indirin.
+5. Programda YouTube bölümü: "JSON dosyasını seç", sonra "YouTube'a bağlan".
+"Google hasn't verified this app" uyarısında "Advanced" ve ardından "Go to ..." seçin.
+**Önemli:** Google denetiminden geçmemiş projeyle yüklenen videolar YouTube'da gizli kalır, planlanan saatte de açılmaz. Denetim başvurusu: support.google.com/youtube/contact/yt_api_form
+Google günlük yükleme sayısını da sınırlar.
+
+## Facebook ve Instagram bağlantısı
+1. developers.facebook.com > My Apps > Create App (işletme / Business türü).
+2. App settings > Basic: "App ID" ve "App Secret" değerlerini programa yazın.
+3. Tools > Graph API Explorer: uygulamanızı seçin, şu izinleri ekleyin:
+pages_show_list, pages_read_engagement, pages_manage_posts, publish_video, instagram_basic, instagram_content_publish, business_management
+4. "Generate Access Token" ile izin verin, Sayfanızı ve Instagram hesabınızı işaretleyin. Jetonu programa yapıştırın.
+5. "Facebook'a bağlan", sonra Sayfanızı seçin.
+Bağlantı yaklaşık 60 gün geçerlidir; sonra 3-5. adımları tekrarlayın.
+Uygulama "Development" durumundayken gönderiler yalnız size görünebilir; herkese açık olması için uygulamayı "Live" yapın, Meta ek onay isteyebilir.
+
+## Aynı video iki kez yüklenmez
+Program yüklediği videoları hatırlar (adı değişse bile) ve ikinci kez yüklemeden önce sorar.
+Ayarlar ve liste %APPDATA%\TechnoscopeUploader klasöründedir. Gizli anahtarlar Windows kullanıcınıza şifrelenir.

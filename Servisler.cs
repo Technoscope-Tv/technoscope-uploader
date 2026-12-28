@@ -1,0 +1,408 @@
+// Technoscope Uploader — YouTube, Facebook, Instagram bağlantıları ve gönderim
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+
+namespace Technoscope
+{
+    public static class Json
+    {
+        static JavaScriptSerializer S { get { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; } }
+        public static string Yaz(object o) { return S.Serialize(o); }
+        public static T Oku<T>(string s) { return S.Deserialize<T>(s); }
+        public static Dictionary<string, object> Nesne(string s) { return S.DeserializeObject(s) as Dictionary<string, object> ?? new Dictionary<string, object>(); }
+
+        // "a.b" yolundaki değer; yoksa null
+        public static object Al(object o, string yol)
+        {
+            foreach (var k in yol.Split('.'))
+            {
+                var d = o as Dictionary<string, object>;
+                object v;
+                if (d == null || !d.TryGetValue(k, out v)) return null;
+                o = v;
+            }
+            return o;
+        }
+        public static string Yazi(object o, string yol) { var v = Al(o, yol); return v == null ? null : Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture); }
+        public static IEnumerable<object> Dizi(object o, string yol) { var v = Al(o, yol) as object[]; return v ?? new object[0]; }
+    }
+
+    public class Cevap
+    {
+        public int Kod; public string Govde = ""; public WebHeaderCollection Basliklar;
+        public bool Tamam { get { return Kod >= 200 && Kod < 300; } }
+        public Dictionary<string, object> Veri { get { try { return Json.Nesne(Govde); } catch { return new Dictionary<string, object>(); } } }
+        public string Hata
+        {
+            get
+            {
+                var v = Veri;
+                string m = Json.Yazi(v, "error.error_user_msg") ?? Json.Yazi(v, "error.message") ?? Json.Yazi(v, "error_description")
+                    ?? Json.Yazi(v, "debug_info.message") ?? Json.Yazi(v, "error") ?? (Govde.Length > 300 ? Govde.Substring(0, 300) : Govde);
+                return "(" + Kod + ") " + m;
+            }
+        }
+        public Cevap Kontrol() { if (!Tamam) throw new Exception(Hata); return this; }
+    }
+
+    public static class Http
+    {
+        // govde: dosyadan "bas" konumundan "uzunluk" bayt, ya da hazır metin
+        public static Cevap Gonder(string metot, string adres, Dictionary<string, string> baslik = null, string tur = null, string metin = null,
+            string dosya = null, long bas = 0, long uzunluk = 0, Action<long> ilerleme = null)
+        {
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
+            ServicePointManager.Expect100Continue = false;
+            var r = (HttpWebRequest)WebRequest.Create(adres);
+            r.Method = metot;
+            r.UserAgent = "Technoscope-Tools";
+            r.AllowAutoRedirect = false;
+            r.Timeout = dosya != null ? Timeout.Infinite : 60000;
+            r.ReadWriteTimeout = 120000;
+            if (baslik != null) foreach (var b in baslik) r.Headers[b.Key] = b.Value;
+            if (tur != null) r.ContentType = tur;
+            try
+            {
+                if (dosya != null)
+                {
+                    r.AllowWriteStreamBuffering = false;
+                    r.ContentLength = uzunluk;
+                    using (var f = File.OpenRead(dosya))
+                    using (var s = r.GetRequestStream())
+                    {
+                        f.Position = bas;
+                        var tampon = new byte[65536]; long kalan = uzunluk, giden = 0;
+                        while (kalan > 0)
+                        {
+                            int n = f.Read(tampon, 0, (int)Math.Min(tampon.Length, kalan));
+                            if (n <= 0) throw new IOException("Dosya okunamadı.");
+                            s.Write(tampon, 0, n);
+                            kalan -= n; giden += n;
+                            if (ilerleme != null) ilerleme(bas + giden);
+                        }
+                    }
+                }
+                else if (metot != "GET")
+                {
+                    var b = Encoding.UTF8.GetBytes(metin ?? "");
+                    r.ContentLength = b.Length;
+                    using (var s = r.GetRequestStream()) s.Write(b, 0, b.Length);
+                }
+                using (var y = (HttpWebResponse)r.GetResponse()) return Oku(y);
+            }
+            catch (WebException ex)
+            {
+                var y = ex.Response as HttpWebResponse;
+                if (y == null) throw new IOException("Bağlantı hatası: " + ex.Message);
+                using (y) return Oku(y);
+            }
+        }
+
+        static Cevap Oku(HttpWebResponse y)
+        {
+            using (var s = new StreamReader(y.GetResponseStream(), Encoding.UTF8))
+                return new Cevap { Kod = (int)y.StatusCode, Govde = s.ReadToEnd(), Basliklar = y.Headers };
+        }
+
+        public static string Form(params string[] ciftler)
+        {
+            var sb = new StringBuilder();
+            for (int i = 0; i + 1 < ciftler.Length; i += 2)
+            {
+                if (ciftler[i + 1] == null) continue;
+                if (sb.Length > 0) sb.Append('&');
+                sb.Append(ciftler[i]).Append('=').Append(Kodla(ciftler[i + 1]));
+            }
+            return sb.ToString();
+        }
+        public static string Kodla(string s)
+        {
+            var sb = new StringBuilder();
+            foreach (var b in Encoding.UTF8.GetBytes(s))
+                if (b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '-' || b == '_' || b == '.' || b == '~') sb.Append((char)b);
+                else sb.Append('%').Append(b.ToString("X2"));
+            return sb.ToString();
+        }
+        public const string FormTuru = "application/x-www-form-urlencoded";
+    }
+
+    // ================= YouTube =================
+    public static class YouTube
+    {
+        public static string Api = "https://www.googleapis.com/youtube/v3", Yukle = "https://www.googleapis.com/upload/youtube/v3/videos",
+            Jeton = "https://oauth2.googleapis.com/token", Onay = "https://accounts.google.com/o/oauth2/v2/auth";
+        const string Yetki = "https://www.googleapis.com/auth/youtube";
+        public static int Parca = 8 * 1024 * 1024;   // 256 KB'nin katı olmalı
+        static string erisim; static DateTime erisimSon;
+
+        // Google'dan indirilen client_secret JSON'undan kimlik ve gizli anahtar
+        public static void DosyaOku(string json, out string kimlik, out string gizli)
+        {
+            var v = Json.Nesne(json);
+            var k = Json.Al(v, "installed") ?? Json.Al(v, "web");
+            kimlik = Json.Yazi(k, "client_id"); gizli = Json.Yazi(k, "client_secret");
+            if (kimlik == null || gizli == null) throw new Exception("Bu dosya Google'ın client_secret JSON dosyası değil.");
+            if (Json.Al(v, "installed") == null) throw new Exception("Bu JSON \"Web uygulaması\" için alınmış. Google'da \"Masaüstü uygulaması\" türünde yeni bir kimlik oluşturup onun JSON dosyasını seçin.");
+        }
+
+        static string B64(byte[] b) { return Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_'); }
+
+        // Tarayıcıda Google onayı; cevap bu bilgisayardaki geçici bir porta döner
+        public static string Baglan(string kimlik, string gizli, Func<bool> iptal)
+        {
+            var rnd = new byte[32];
+            using (var r = RandomNumberGenerator.Create()) r.GetBytes(rnd);
+            string dogrulayici = B64(rnd), durum = Guid.NewGuid().ToString("N");
+            string sina;
+            using (var h = SHA256.Create()) sina = B64(h.ComputeHash(Encoding.ASCII.GetBytes(dogrulayici)));
+            var d = new TcpListener(IPAddress.Loopback, 0);
+            d.Start();
+            try
+            {
+                string don = "http://127.0.0.1:" + ((IPEndPoint)d.LocalEndpoint).Port + "/";
+                string adres = Onay + "?" + Http.Form("client_id", kimlik, "redirect_uri", don, "response_type", "code", "scope", Yetki,
+                    "access_type", "offline", "prompt", "consent", "state", durum, "code_challenge", sina, "code_challenge_method", "S256");
+                Process.Start(new ProcessStartInfo(adres) { UseShellExecute = true });
+                var son = DateTime.UtcNow.AddMinutes(5);
+                while (DateTime.UtcNow < son && !iptal())
+                {
+                    if (!d.Pending()) { Thread.Sleep(200); continue; }
+                    using (var c = d.AcceptTcpClient())
+                    {
+                        c.ReceiveTimeout = 5000;
+                        var s = c.GetStream();
+                        var satir = new StreamReader(s).ReadLine() ?? "";
+                        var q = Sorgu(satir);
+                        string kod, st, hata;
+                        q.TryGetValue("code", out kod); q.TryGetValue("state", out st); q.TryGetValue("error", out hata);
+                        bool bizim = st == durum && (kod != null || hata != null);
+                        var sayfa = "<html><meta charset=utf-8><body style='font-family:Segoe UI;text-align:center;margin-top:80px'><h2>" +
+                            (bizim && kod != null ? "Bağlantı tamam. Bu sekmeyi kapatıp programa dönebilirsiniz." : "Bağlantı kurulamadı.") + "</h2></body></html>";
+                        var govde = Encoding.UTF8.GetBytes(sayfa);
+                        var bas = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " + govde.Length + "\r\nConnection: close\r\n\r\n");
+                        s.Write(bas, 0, bas.Length); s.Write(govde, 0, govde.Length);
+                        if (!bizim) continue;
+                        if (kod == null) throw new Exception("Google onayı verilmedi: " + hata);
+                        var v = Http.Gonder("POST", Jeton, null, Http.FormTuru, Http.Form("client_id", kimlik, "client_secret", gizli, "code", kod,
+                            "code_verifier", dogrulayici, "grant_type", "authorization_code", "redirect_uri", don)).Kontrol().Veri;
+                        var yenileme = Json.Yazi(v, "refresh_token");
+                        if (yenileme == null) throw new Exception("Google kalıcı izin vermedi. Tekrar deneyin.");
+                        erisim = null;
+                        return yenileme;
+                    }
+                }
+                throw new Exception("Google onayı tamamlanmadı.");
+            }
+            finally { d.Stop(); }
+        }
+
+        static Dictionary<string, string> Sorgu(string satir)
+        {
+            var q = new Dictionary<string, string>();
+            var p = satir.Split(' ');
+            int i = p.Length > 1 ? p[1].IndexOf('?') : -1;
+            if (i < 0) return q;
+            foreach (var c in p[1].Substring(i + 1).Split('&'))
+            {
+                var kv = c.Split(new[] { '=' }, 2);
+                if (kv.Length == 2) q[kv[0]] = Uri.UnescapeDataString(kv[1]);
+            }
+            return q;
+        }
+
+        public static void Unut() { erisim = null; }
+
+        static Dictionary<string, string> Yetkili(Ayar a)
+        {
+            if (string.IsNullOrEmpty(a.YtYenileme)) throw new Exception("YouTube bağlı değil (YouTube bölümünden bağlanın).");
+            lock (typeof(YouTube))
+                if (erisim == null || DateTime.UtcNow > erisimSon)
+                {
+                    var c = Http.Gonder("POST", Jeton, null, Http.FormTuru, Http.Form("client_id", a.YtKimlik, "client_secret", Gizle.Ac(a.YtGizli), "refresh_token", Gizle.Ac(a.YtYenileme), "grant_type", "refresh_token"));
+                    if (!c.Tamam) throw new Exception("YouTube izni geçersiz, yeniden bağlanın. " + c.Hata);
+                    erisim = Json.Yazi(c.Veri, "access_token");
+                    erisimSon = DateTime.UtcNow.AddMinutes(45);
+                }
+            return new Dictionary<string, string> { { "Authorization", "Bearer " + erisim } };
+        }
+
+        public static string KanalAdi(Ayar a)
+        {
+            var v = Http.Gonder("GET", Api + "/channels?part=snippet&mine=true", Yetkili(a)).Kontrol().Veri;
+            var k = Json.Dizi(v, "items").FirstOrDefault();
+            if (k == null) throw new Exception("Bu Google hesabında YouTube kanalı yok.");
+            return Json.Yazi(k, "snippet.title");
+        }
+
+        public static List<string[]> Listeler(Ayar a)
+        {
+            var l = new List<string[]>(); string sayfa = null;
+            do
+            {
+                var v = Http.Gonder("GET", Api + "/playlists?part=snippet&mine=true&maxResults=50" + (sayfa == null ? "" : "&pageToken=" + sayfa), Yetkili(a)).Kontrol().Veri;
+                foreach (var o in Json.Dizi(v, "items")) l.Add(new[] { Json.Yazi(o, "id"), Json.Yazi(o, "snippet.title") });
+                sayfa = Json.Yazi(v, "nextPageToken");
+            } while (sayfa != null);
+            return l;
+        }
+
+        // zaman gelecekteyse gizli yüklenip o saatte herkese açılır, değilse hemen herkese açık
+        public static string Gonder(Ayar a, string dosya, string baslik, string aciklama, DateTime zaman, Action<int> yuzde, Func<bool> iptal)
+        {
+            long boy = new FileInfo(dosya).Length;
+            var durum = new Dictionary<string, object> { { "selfDeclaredMadeForKids", a.YtCocuk } };
+            if (zaman > DateTime.Now.AddMinutes(1)) { durum["privacyStatus"] = "private"; durum["publishAt"] = zaman.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture); }
+            else durum["privacyStatus"] = "public";
+            var govde = Json.Yaz(new { snippet = new { title = baslik, description = aciklama, categoryId = "22" }, status = durum });
+            var b = Yetkili(a);
+            b["X-Upload-Content-Length"] = boy.ToString();
+            b["X-Upload-Content-Type"] = "video/*";
+            var c = Http.Gonder("POST", Yukle + "?uploadType=resumable&part=snippet,status", b, "application/json; charset=UTF-8", govde).Kontrol();
+            var oturum = c.Basliklar["Location"];
+            if (oturum == null) throw new Exception("YouTube yükleme adresi vermedi.");
+
+            long konum = 0; int deneme = 0;
+            while (true)
+            {
+                if (iptal()) throw new Exception("Yükleme durduruldu.");
+                Cevap r;
+                try
+                {
+                    long n = Math.Min(Parca, boy - konum);
+                    var h = Yetkili(a);
+                    h["Content-Range"] = "bytes " + konum + "-" + (konum + n - 1) + "/" + boy;
+                    r = Http.Gonder("PUT", oturum, h, "video/*", null, dosya, konum, n, x => yuzde((int)(x * 100 / boy)));
+                    if (r.Kod >= 500) throw new IOException(r.Hata);
+                }
+                catch (IOException)
+                {
+                    // Bağlantı koptu: YouTube'a nerede kaldığını sorup oradan devam et
+                    if (++deneme > 8) throw;
+                    Thread.Sleep(Math.Min(60000, 2000 * deneme * deneme));
+                    var h = Yetkili(a);
+                    h["Content-Range"] = "bytes */" + boy;
+                    try { r = Http.Gonder("PUT", oturum, h); } catch (IOException) { continue; }
+                    if (r.Kod >= 500) continue;
+                }
+                if (r.Kod == 200 || r.Kod == 201) return Json.Yazi(r.Veri, "id");
+                if (r.Kod != 308) r.Kontrol();
+                var aralik = r.Basliklar["Range"];
+                long yeni = aralik == null ? 0 : long.Parse(aralik.Substring(aralik.LastIndexOf('-') + 1)) + 1;
+                if (yeni > konum) deneme = 0; else if (++deneme > 8) throw new Exception("Yükleme ilerlemiyor.");
+                konum = yeni;
+            }
+        }
+
+        public static void ListeyeEkle(Ayar a, string liste, string video)
+        {
+            var g = Json.Yaz(new { snippet = new { playlistId = liste, resourceId = new { kind = "youtube#video", videoId = video } } });
+            Http.Gonder("POST", Api + "/playlistItems?part=snippet", Yetkili(a), "application/json; charset=UTF-8", g).Kontrol();
+        }
+    }
+
+    // ================= Facebook ve Instagram (Meta) =================
+    public static class Meta
+    {
+        public static string Api = "https://graph.facebook.com/v25.0", Rupload = "https://rupload.facebook.com/ig-api-upload/";
+        public static int Bekleme = 5000;
+
+        static Dictionary<string, string> Oauth(string jeton) { return new Dictionary<string, string> { { "Authorization", "OAuth " + jeton } }; }
+
+        // Kısa süreli jetonu ~60 günlüğe çevirir ve yönetilen Sayfaları (bağlı Instagram hesabıyla) getirir
+        public static List<MetaSayfa> Baglan(string appId, string gizli, string jeton, out string uzunJeton)
+        {
+            var v = Http.Gonder("GET", Api + "/oauth/access_token?" + Http.Form("grant_type", "fb_exchange_token", "client_id", appId, "client_secret", gizli, "fb_exchange_token", jeton)).Kontrol().Veri;
+            uzunJeton = Json.Yazi(v, "access_token");
+            var l = new List<MetaSayfa>();
+            string adres = Api + "/me/accounts?" + Http.Form("fields", "id,name,access_token,instagram_business_account{id,username}", "limit", "100", "access_token", uzunJeton);
+            while (adres != null)
+            {
+                v = Http.Gonder("GET", adres).Kontrol().Veri;
+                foreach (var o in Json.Dizi(v, "data"))
+                    l.Add(new MetaSayfa { Id = Json.Yazi(o, "id"), Ad = Json.Yazi(o, "name"), Jeton = Json.Yazi(o, "access_token"), IgId = Json.Yazi(o, "instagram_business_account.id"), IgAd = Json.Yazi(o, "instagram_business_account.username") });
+                adres = Json.Yazi(v, "paging.next");
+            }
+            if (l.Count == 0) throw new Exception("Bu jetonla yönettiğiniz bir Facebook Sayfası bulunamadı. İzin verirken Sayfanızı seçtiğinizden emin olun.");
+            return l;
+        }
+
+        public static string FacebookGonder(Ayar a, string dosya, string baslik, string aciklama, DateTime? planla, Action<int> yuzde)
+        {
+            if (string.IsNullOrEmpty(a.FbSayfaId)) throw new Exception("Facebook bağlı değil (Facebook bölümünden bağlanın).");
+            long boy = new FileInfo(dosya).Length;
+            string kullanici = Gizle.Ac(a.FbJeton);
+            var v = Http.Gonder("POST", Api + "/" + a.FbAppId + "/uploads", null, Http.FormTuru,
+                Http.Form("file_name", "video" + Path.GetExtension(dosya).ToLowerInvariant(), "file_length", boy.ToString(), "file_type", "video/mp4", "access_token", kullanici)).Kontrol().Veri;
+            var oturum = Json.Yazi(v, "id");
+            string h = null; long konum = 0;
+            for (int deneme = 1; h == null; deneme++)
+            {
+                try
+                {
+                    var b = Oauth(kullanici); b["file_offset"] = konum.ToString();
+                    var c = Http.Gonder("POST", Api + "/" + oturum, b, "application/octet-stream", null, dosya, konum, boy - konum, x => yuzde((int)(x * 99 / boy)));
+                    if (c.Kod >= 500) throw new IOException(c.Hata);
+                    h = Json.Yazi(c.Kontrol().Veri, "h");
+                    if (h == null) throw new Exception(c.Hata);
+                }
+                catch (IOException)
+                {
+                    if (deneme > 5) throw;
+                    Thread.Sleep(Bekleme * deneme);
+                    try { long.TryParse(Json.Yazi(Http.Gonder("GET", Api + "/" + oturum, Oauth(kullanici)).Veri, "file_offset"), out konum); } catch (IOException) { }
+                }
+            }
+            var form = Http.Form("access_token", Gizle.Ac(a.FbSayfaJeton), "title", baslik, "description", aciklama, "fbuploader_video_file_chunk", h,
+                "published", planla == null ? null : "false",
+                "scheduled_publish_time", planla == null ? null : ((long)(planla.Value.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds).ToString());
+            Cevap y;
+            try { y = Http.Gonder("POST", Api + "/" + a.FbSayfaId + "/videos", null, Http.FormTuru, form); }
+            catch (IOException ex) { throw new BelirsizHata("Facebook'un cevabı alınamadı. Video Sayfada oluşmuş olabilir; kontrol edin. " + ex.Message); }
+            var id = Json.Yazi(y.Kontrol().Veri, "id");
+            yuzde(100);
+            return id;
+        }
+
+        public static string InstagramGonder(Ayar a, string dosya, string yazi, Action<int> yuzde, Func<bool> iptal)
+        {
+            if (string.IsNullOrEmpty(a.IgId)) throw new Exception("Instagram bağlı değil (Instagram bölümüne bakın).");
+            long boy = new FileInfo(dosya).Length;
+            string jeton = Gizle.Ac(a.FbSayfaJeton);
+            var v = Http.Gonder("POST", Api + "/" + a.IgId + "/media", null, Http.FormTuru,
+                Http.Form("upload_type", "resumable", "media_type", "REELS", "caption", yazi, "access_token", jeton)).Kontrol().Veri;
+            var kap = Json.Yazi(v, "id");
+            var b = Oauth(jeton); b["offset"] = "0"; b["file_size"] = boy.ToString();
+            Http.Gonder("POST", Rupload + kap, b, "application/octet-stream", null, dosya, 0, boy, x => yuzde((int)(x * 95 / boy))).Kontrol();
+            // Instagram videoyu işleyene kadar bekle (en çok 30 dakika)
+            var son = DateTime.UtcNow.AddMinutes(30);
+            while (true)
+            {
+                if (iptal()) throw new Exception("Yükleme durduruldu.");
+                var d = Http.Gonder("GET", Api + "/" + kap + "?fields=status_code,status", Oauth(jeton)).Kontrol().Veri;
+                var kod = Json.Yazi(d, "status_code");
+                if (kod == "FINISHED") break;
+                if (kod == "ERROR" || kod == "EXPIRED") throw new Exception("Instagram videoyu kabul etmedi: " + Json.Yazi(d, "status"));
+                if (DateTime.UtcNow > son) throw new Exception("Instagram videoyu 30 dakikada işleyemedi.");
+                Thread.Sleep(Bekleme);
+            }
+            Cevap y;
+            try { y = Http.Gonder("POST", Api + "/" + a.IgId + "/media_publish", null, Http.FormTuru, Http.Form("creation_id", kap, "access_token", jeton)); }
+            catch (IOException ex) { throw new BelirsizHata("Instagram'ın cevabı alınamadı. Video yayınlanmış olabilir; kontrol edin. " + ex.Message); }
+            var id = Json.Yazi(y.Kontrol().Veri, "id");
+            yuzde(100);
+            return id;
+        }
+    }
+
+    public class BelirsizHata : Exception { public BelirsizHata(string m) : base(m) { } }
+    public class MetaSayfa { public string Id, Ad, Jeton, IgId, IgAd; public override string ToString() { return Ad; } }
+}

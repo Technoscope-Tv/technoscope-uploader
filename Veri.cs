@@ -1,0 +1,530 @@
+// Technoscope Uploader — liste, ayarlar, geçmiş, sıra ve Word / Excel okuma
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Xml;
+
+namespace Technoscope
+{
+    public enum Durum { Yok, Sirada, Yukleniyor, Tamam, Hata, Kacti, Belirsiz }
+
+    public class Is
+    {
+        public Durum Durum; public int Yuzde; public string Not = "", VideoId = ""; public bool HemenOk;
+    }
+
+    public class Video
+    {
+        public string Dosya = "", Baslik = "", Aciklama = "", ListeId = "", Parmak = "";
+        public DateTime Zaman = TarihYok;
+        public bool Yt, Fb, Ig;
+        public Is[] Isler = { new Is(), new Is(), new Is() };
+        public bool Secili(int p) { return p == 0 ? Yt : p == 1 ? Fb : Ig; }
+        public static readonly DateTime TarihYok = new DateTime(2000, 1, 1);
+        public bool TarihVar { get { return Zaman.Year > 2000; } }
+        public bool Kilitli { get { return Isler.Any(i => i.Durum == Durum.Yukleniyor || i.Durum == Durum.Tamam || i.Durum == Durum.Belirsiz); } }
+    }
+
+    public class Gecmis { public string Parmak = "", Platform = "", VideoId = ""; public DateTime Tarih; }
+
+    public class Ayar
+    {
+        public string YtKimlik = "", YtGizli = "", YtYenileme = "", YtKanal = "";
+        public bool YtCocuk;
+        public string FbAppId = "", FbGizli = "", FbJeton = "", FbSayfaId = "", FbSayfaAd = "", FbSayfaJeton = "", IgId = "", IgAd = "";
+        public DateTime FbTarih;
+        public string Tema = "";
+        public bool Tepsi, SaatYaninda;
+    }
+
+    // Gizli anahtarlar dosyada Windows kullanıcısına şifreli durur
+    public static class Gizle
+    {
+        public static string Sakla(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            return Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(s), null, DataProtectionScope.CurrentUser));
+        }
+        public static string Ac(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(s), null, DataProtectionScope.CurrentUser)); }
+            catch { return ""; }
+        }
+    }
+
+    public class Depo
+    {
+        public static readonly string[] Platformlar = { "YouTube", "Facebook", "Instagram" };
+        public readonly object Kilit = new object();
+        public readonly string Klasor;
+        public Ayar Ayar = new Ayar();
+        public List<Video> Videolar = new List<Video>();
+        public List<Gecmis> Gecmis = new List<Gecmis>();
+
+        public Depo(string klasor)
+        {
+            Klasor = klasor;
+            try { Directory.CreateDirectory(klasor); } catch { }
+            Ayar = Oku<Ayar>("ayar.json") ?? new Ayar();
+            Videolar = Oku<List<Video>>("liste.json") ?? new List<Video>();
+            Gecmis = Oku<List<Gecmis>>("gecmis.json") ?? new List<Gecmis>();
+            foreach (var v in Videolar)
+            {
+                v.Zaman = Yerel(v.Zaman);
+                foreach (var i in v.Isler)
+                    if (i.Durum == Durum.Yukleniyor) { i.Durum = Durum.Belirsiz; i.Not = "Program yükleme sürerken kapanmış. Platformda kontrol edin."; }
+            }
+            foreach (var g in Gecmis) g.Tarih = Yerel(g.Tarih);
+            Ayar.FbTarih = Yerel(Ayar.FbTarih);
+        }
+
+        static DateTime Yerel(DateTime d) { return d.Kind == DateTimeKind.Utc ? d.ToLocalTime() : d; }
+
+        T Oku<T>(string ad) where T : class
+        {
+            var y = Path.Combine(Klasor, ad);
+            if (!File.Exists(y)) return null;
+            try { return Json.Oku<T>(File.ReadAllText(y, Encoding.UTF8)); }
+            catch { try { File.Copy(y, y + ".bozuk", true); } catch { } return null; }
+        }
+
+        void Yaz(string ad, object o)
+        {
+            var y = Path.Combine(Klasor, ad);
+            File.WriteAllText(y + ".yeni", Json.Yaz(o), Encoding.UTF8);
+            if (File.Exists(y)) File.Replace(y + ".yeni", y, null); else File.Move(y + ".yeni", y);
+        }
+
+        public void Kaydet()
+        {
+            lock (Kilit) { try { Yaz("ayar.json", Ayar); Yaz("liste.json", Videolar); Yaz("gecmis.json", Gecmis); } catch { } }
+        }
+
+        // Dosyanın boyu, başı ve sonu: adı ya da yeri değişse de aynı video tanınır
+        public static string ParmakIzi(string dosya)
+        {
+            using (var f = File.OpenRead(dosya))
+            using (var h = SHA256.Create())
+            {
+                var ms = new MemoryStream();
+                var t = new byte[1 << 20];
+                int n = f.Read(t, 0, t.Length); ms.Write(t, 0, n);
+                if (f.Length > t.Length) { f.Position = Math.Max(t.Length, f.Length - t.Length); n = f.Read(t, 0, t.Length); ms.Write(t, 0, n); }
+                return f.Length + "-" + BitConverter.ToString(h.ComputeHash(ms.ToArray())).Replace("-", "");
+            }
+        }
+
+        public Gecmis Yuklenmis(Video v, int p)
+        {
+            lock (Kilit) return Gecmis.LastOrDefault(g => g.Parmak == v.Parmak && g.Platform == Platformlar[p]);
+        }
+    }
+
+    // ================= Sıra: program açık kaldıkça sırası gelenleri gönderir =================
+    public class Gonderici
+    {
+        readonly Depo depo;
+        public Action Degisti = () => { };
+        public Action<Video, int> Bitti = (v, p) => { };
+        public volatile bool Dur;
+        public volatile bool Calisiyor;
+        Thread t;
+        public static int Aralik = 2000;
+
+        public Gonderici(Depo d) { depo = d; }
+
+        public void Baslat()
+        {
+            t = new Thread(() => { while (!Dur) { if (!Tur()) Thread.Sleep(Aralik); } }) { IsBackground = true };
+            t.Start();
+        }
+
+        // Facebook en fazla ~30 gün ileriye planlamaya izin veriyor; daha ilerisi programda bekler
+        public static readonly TimeSpan FbEnGec = TimeSpan.FromDays(29), FbEnErken = TimeSpan.FromMinutes(11), Gecikme = TimeSpan.FromMinutes(10);
+
+        // Şimdi gönderilecek mi?
+        public static bool Hazir(Video v, int p, DateTime simdi)
+        {
+            var kalan = v.Zaman - simdi;
+            if (p == 0) return true;                                                  // YouTube kendisi planlar
+            if (p == 1) return kalan <= TimeSpan.Zero || kalan > FbEnErken && kalan <= FbEnGec;
+            return kalan <= TimeSpan.Zero;                                            // Instagram'da planlama yok
+        }
+
+        public static bool Kacti(Video v, int p, DateTime simdi) { return !v.Isler[p].HemenOk && simdi - v.Zaman > Gecikme; }
+
+        // Bir iş yapar; yaptıysa true
+        public bool Tur()
+        {
+            Video video = null; int p = 0; bool kacti = false;
+            lock (depo.Kilit)
+                foreach (var v in depo.Videolar.OrderBy(x => x.Zaman))
+                {
+                    for (int i = 0; i < 3 && video == null; i++)
+                    {
+                        if (v.Isler[i].Durum != Durum.Sirada) continue;
+                        if (Kacti(v, i, DateTime.Now)) { v.Isler[i].Durum = Durum.Kacti; kacti = true; }
+                        else if (Hazir(v, i, DateTime.Now)) { video = v; p = i; }
+                    }
+                    if (video != null) break;
+                }
+            if (kacti) { depo.Kaydet(); Degisti(); }
+            if (video == null) return false;
+            Gonder(video, p);
+            return true;
+        }
+
+        void Gonder(Video v, int p)
+        {
+            var s = v.Isler[p];
+            Calisiyor = true;
+            s.Durum = Durum.Yukleniyor; s.Yuzde = 0; s.Not = "";
+            depo.Kaydet(); Degisti();
+            int son = -1;
+            Action<int> yuzde = y => { if (y != son) { son = y; s.Yuzde = y; Degisti(); } };
+            try
+            {
+                var a = depo.Ayar;
+                if (!File.Exists(v.Dosya)) throw new Exception("Video dosyası bulunamadı: " + v.Dosya);
+                var zaman = v.Zaman;
+                bool planli = zaman > DateTime.Now.AddMinutes(1);
+                if (p == 0)
+                {
+                    s.VideoId = YouTube.Gonder(a, v.Dosya, v.Baslik, v.Aciklama, zaman, yuzde, () => Dur);
+                    Kayit(v, p, s.VideoId);
+                    if (!string.IsNullOrEmpty(v.ListeId))
+                        try { YouTube.ListeyeEkle(a, v.ListeId, s.VideoId); }
+                        catch (Exception ex) { s.Not = "Video yüklendi ama oynatma listesine eklenemedi: " + ex.Message; }
+                }
+                else if (p == 1)
+                {
+                    s.VideoId = Meta.FacebookGonder(a, v.Dosya, v.Baslik, v.Aciklama, planli ? (DateTime?)zaman : null, yuzde);
+                    Kayit(v, p, s.VideoId);
+                }
+                else
+                {
+                    s.VideoId = Meta.InstagramGonder(a, v.Dosya, InstagramYazisi(v), yuzde, () => Dur);
+                    Kayit(v, p, s.VideoId);
+                }
+                if (s.Not == "") s.Not = planli && p < 2 ? "Planlandı" : "Yayınlandı";
+                s.Yuzde = 100; s.Durum = Durum.Tamam;
+            }
+            catch (BelirsizHata ex) { s.Durum = Durum.Belirsiz; s.Not = ex.Message; }
+            catch (Exception ex) { s.Durum = Durum.Hata; s.Not = ex.Message; }
+            Calisiyor = false;
+            depo.Kaydet(); Degisti(); Bitti(v, p);
+        }
+
+        public static string InstagramYazisi(Video v) { return (v.Baslik + "\n\n" + v.Aciklama).Trim(); }
+
+        void Kayit(Video v, int p, string id)
+        {
+            lock (depo.Kilit) depo.Gecmis.Add(new Gecmis { Parmak = v.Parmak, Platform = Depo.Platformlar[p], VideoId = id, Tarih = DateTime.Now });
+        }
+    }
+
+    // ================= Word ve Excel =================
+    public class Eslesme { public Video Video; public string Baslik, Aciklama; public DateTime? Tarih; public TimeSpan? Saat; }
+
+    public static class Dosyalar
+    {
+        static readonly CultureInfo Tr = new CultureInfo("tr-TR");
+        public static readonly string[] VideoUzantilari = { ".mp4", ".mov", ".m4v", ".avi", ".mkv", ".wmv", ".webm", ".mpg", ".mpeg" };
+
+        // Karşılaştırma için sade ad: küçük harf, Türkçe harfsiz, yalnız harf ve rakam
+        public static string Sade(string s)
+        {
+            var sb = new StringBuilder();
+            foreach (var ch in (s ?? "").ToLower(Tr))
+            {
+                char c = ch == 'ç' ? 'c' : ch == 'ğ' ? 'g' : ch == 'ı' ? 'i' : ch == 'ö' ? 'o' : ch == 'ş' ? 's' : ch == 'ü' ? 'u' : ch;
+                if (char.IsLetterOrDigit(c)) sb.Append(c);
+            }
+            return sb.ToString();
+        }
+
+        static string UzantisizAd(string s)
+        {
+            var e = Path.GetExtension(s.Trim());
+            return VideoUzantilari.Contains(e.ToLowerInvariant()) ? s.Trim().Substring(0, s.Trim().Length - e.Length) : s.Trim();
+        }
+
+        // Satır bir videonun adıysa o video
+        static Video AdiOlan(string satir, List<Video> videolar)
+        {
+            var s = Regex.Replace(satir.Trim(), @"^(video|dosya)(\s*adı)?\s*[:\-]\s*", "", RegexOptions.IgnoreCase).TrimEnd(':', ' ');
+            var k = Sade(UzantisizAd(s));
+            if (k.Length == 0) return null;
+            return videolar.FirstOrDefault(v => Sade(Path.GetFileNameWithoutExtension(v.Dosya)) == k);
+        }
+
+        static XmlDocument Xml(ZipArchive z, string ad)
+        {
+            var g = z.GetEntry(ad);
+            if (g == null) return null;
+            var x = new XmlDocument { XmlResolver = null };
+            using (var s = g.Open()) x.Load(s);
+            return x;
+        }
+
+        static ZipArchive Ac(string dosya)
+        {
+            var ms = new MemoryStream();
+            using (var f = new FileStream(dosya, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) f.CopyTo(ms);
+            ms.Position = 0;
+            return new ZipArchive(ms, ZipArchiveMode.Read);
+        }
+
+        static IEnumerable<XmlElement> Alt(XmlNode n, string ad) { return n.ChildNodes.OfType<XmlElement>().Where(e => e.LocalName == ad); }
+        static IEnumerable<XmlElement> Tum(XmlNode n, string ad) { return ((XmlElement)n).GetElementsByTagName("*").OfType<XmlElement>().Where(e => e.LocalName == ad); }
+
+        static string Paragraf(XmlElement p)
+        {
+            var sb = new StringBuilder();
+            foreach (var e in p.GetElementsByTagName("*").OfType<XmlElement>())
+                if (e.LocalName == "t") sb.Append(e.InnerText);
+                else if (e.LocalName == "tab" && e.ParentNode.LocalName == "r") sb.Append('\t');
+                else if (e.LocalName == "br" || e.LocalName == "cr") sb.Append('\n');
+            return sb.ToString();
+        }
+
+        // Word: tablo varsa satırlar, yoksa "video adı / başlık satırı + altındaki metin"; adlar tutmuyorsa sırayla
+        public static List<Eslesme> Word(string dosya, List<Video> videolar, out string yontem)
+        {
+            XmlDocument x;
+            using (var z = Ac(dosya)) x = Xml(z, "word/document.xml");
+            if (x == null) throw new Exception("Bu dosya bir Word (.docx) dosyası değil.");
+            var govde = Tum(x.DocumentElement, "body").First();
+
+            var satirlar = new List<string[]>();
+            foreach (var tbl in Alt(govde, "tbl"))
+                foreach (var tr in Alt(tbl, "tr"))
+                    satirlar.Add(Alt(tr, "tc").Select(tc => string.Join("\n", Tum(tc, "p").Select(Paragraf)).Trim()).ToArray());
+            if (satirlar.Count > 1)
+            {
+                var t = Tablo(satirlar, videolar, false, out yontem);
+                if (t.Count > 0) { yontem = "Word tablosu: " + yontem; return t; }
+            }
+
+            var paragraflar = Alt(govde, "p").Select(p => new
+            {
+                Yazi = Paragraf(p).Trim(),
+                Stil = Tum(p, "pStyle").Select(s => s.GetAttribute("val", s.NamespaceURI)).FirstOrDefault() ?? ""
+            }).ToList();
+
+            // 1) Video adıyla
+            var bloklar = new List<KeyValuePair<Video, List<string>>>();
+            List<string> blok = null;
+            foreach (var p in paragraflar)
+            {
+                var v = AdiOlan(p.Yazi, videolar);
+                if (v != null) { blok = new List<string>(); bloklar.Add(new KeyValuePair<Video, List<string>>(v, blok)); }
+                else if (blok != null) blok.Add(p.Yazi);
+            }
+            if (bloklar.Count > 0)
+            {
+                yontem = "video adlarına göre";
+                return bloklar.Select(b => Blok(b.Key, b.Value)).ToList();
+            }
+
+            // 2) Sırayla: Word başlık stilleri, "1." / "Video 1" satırları ya da boş satırla ayrılmış bloklar
+            Func<string, string, bool> baslikMi = (yazi, stil) =>
+                Regex.IsMatch(stil, "^(Heading|Balk|Konu|Title)", RegexOptions.IgnoreCase) && yazi != "" || Regex.IsMatch(yazi, @"^(video\s*\d+|\d+\s*[\.\)\-])", RegexOptions.IgnoreCase);
+            var parcalar = new List<List<string>>();
+            bool isaretli = paragraflar.Count(p => baslikMi(p.Yazi, p.Stil)) > 0;
+            blok = null;
+            foreach (var p in paragraflar)
+            {
+                if (isaretli)
+                {
+                    if (baslikMi(p.Yazi, p.Stil))
+                    {
+                        blok = new List<string>(); parcalar.Add(blok);
+                        var ilk = Regex.Replace(p.Yazi, @"^(video\s*\d+|\d+\s*[\.\)\-])\s*[:\-]?\s*", "", RegexOptions.IgnoreCase);
+                        if (ilk != "") blok.Add("Başlık: " + ilk);
+                    }
+                    else if (blok != null) blok.Add(p.Yazi);
+                }
+                else if (p.Yazi == "") blok = null;
+                else { if (blok == null) { blok = new List<string>(); parcalar.Add(blok); } blok.Add(p.Yazi); }
+            }
+            yontem = "SIRAYLA (dosyada video adı yok; 1. bölüm 1. videoya) — kontrol edin";
+            return parcalar.Where(b => b.Any(s => s != "")).Zip(videolar, (b, v) => Blok(v, b)).ToList();
+        }
+
+        static Eslesme Blok(Video v, List<string> satirlar)
+        {
+            var e = new Eslesme { Video = v };
+            var aciklama = new List<string>();
+            foreach (var s in satirlar)
+            {
+                var m = Regex.Match(s, @"^\s*(başlık|title)\s*[:\-]\s*(.+)$", RegexOptions.IgnoreCase);
+                if (m.Success && e.Baslik == null) e.Baslik = m.Groups[2].Value.Trim();
+                else aciklama.Add(Regex.Replace(s, @"^\s*(açıklama|description)\s*[:\-]\s*", "", RegexOptions.IgnoreCase));
+            }
+            var metin = string.Join("\n", aciklama).Trim();
+            if (metin != "") e.Aciklama = metin;
+            return e;
+        }
+
+        // İlk sayfanın hücreleri; tarih ya da saat biçimli sayılar "#T<sayı>" olarak işaretlenir
+        public static List<string[]> ExcelSatirlari(string dosya)
+        {
+            using (var z = Ac(dosya))
+            {
+                var ortak = new List<string>();
+                var x = Xml(z, "xl/sharedStrings.xml");
+                if (x != null) foreach (var si in Alt(x.DocumentElement, "si")) ortak.Add(string.Concat(Tum(si, "t").Where(t => t.ParentNode.LocalName != "rPh").Select(t => t.InnerText)));
+                var tarihStil = new List<bool>();
+                x = Xml(z, "xl/styles.xml");
+                if (x != null)
+                {
+                    var ozel = Tum(x.DocumentElement, "numFmt").ToDictionary(n => n.GetAttribute("numFmtId"), n => Regex.Replace(n.GetAttribute("formatCode"), "\"[^\"]*\"|\\[[^\\]]*\\]|\\\\.", ""));
+                    foreach (var xfs in Alt(x.DocumentElement, "cellXfs"))
+                        foreach (var xf in Alt(xfs, "xf"))
+                        {
+                            var id = xf.GetAttribute("numFmtId"); int n; int.TryParse(id, out n);
+                            string kod;
+                            tarihStil.Add(n >= 14 && n <= 22 || n >= 45 && n <= 47 || ozel.TryGetValue(id, out kod) && Regex.IsMatch(kod, "[dyhs]|m{1,4}[-/ .]", RegexOptions.IgnoreCase));
+                        }
+                }
+                // Çalışma kitabındaki ilk sayfa
+                string sayfa = "xl/worksheets/sheet1.xml";
+                var wb = Xml(z, "xl/workbook.xml"); var rel = Xml(z, "xl/_rels/workbook.xml.rels");
+                if (wb != null && rel != null)
+                {
+                    var s1 = Tum(wb.DocumentElement, "sheet").FirstOrDefault();
+                    if (s1 != null)
+                    {
+                        var rid = s1.GetAttribute("id", "http://schemas.openxmlformats.org/officeDocument/2006/relationships");
+                        var r = Tum(rel.DocumentElement, "Relationship").FirstOrDefault(n => n.GetAttribute("Id") == rid);
+                        if (r != null) { var h = r.GetAttribute("Target"); sayfa = h.StartsWith("/") ? h.Substring(1) : "xl/" + h; }
+                    }
+                }
+                x = Xml(z, sayfa);
+                if (x == null) throw new Exception("Bu dosya bir Excel (.xlsx) dosyası değil.");
+                var satirlar = new List<string[]>();
+                foreach (var row in Tum(x.DocumentElement, "row"))
+                {
+                    var h = new List<string>();
+                    foreach (var c in Alt(row, "c"))
+                    {
+                        int sutun = 0;
+                        foreach (var ch in c.GetAttribute("r").TakeWhile(char.IsLetter)) sutun = sutun * 26 + (ch - 'A' + 1);
+                        while (sutun > 0 && h.Count < sutun - 1) h.Add("");
+                        var tur = c.GetAttribute("t");
+                        var d = Alt(c, "v").Select(v => v.InnerText).FirstOrDefault() ?? "";
+                        if (tur == "s") { int i; d = int.TryParse(d, out i) && i < ortak.Count ? ortak[i] : ""; }
+                        else if (tur == "inlineStr") d = string.Concat(Tum(c, "t").Select(t => t.InnerText));
+                        else if (tur == "" && d != "") { int s; if (int.TryParse(c.GetAttribute("s"), out s) && s < tarihStil.Count && tarihStil[s]) d = "#T" + d; }
+                        h.Add(d.Trim());
+                    }
+                    if (h.Any(y => y != "")) satirlar.Add(h.ToArray());
+                }
+                return satirlar;
+            }
+        }
+
+        public static List<Eslesme> Excel(string dosya, List<Video> videolar, out string yontem)
+        {
+            var t = Tablo(ExcelSatirlari(dosya), videolar, true, out yontem);
+            yontem = "Excel: " + yontem;
+            return t;
+        }
+
+        public static DateTime? Tarih(string s, out TimeSpan? saat)
+        {
+            saat = null;
+            if (string.IsNullOrWhiteSpace(s)) return null;
+            double n;
+            if (s.StartsWith("#T") || Regex.IsMatch(s, @"^\d{5}(\.\d+)?$"))
+            {
+                if (!double.TryParse(s.Replace("#T", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out n)) return null;
+                int dakika = (int)Math.Round((n - Math.Floor(n)) * 1440);
+                if (dakika > 0 && dakika < 1440) saat = TimeSpan.FromMinutes(dakika);
+                if (n < 1) return null;                       // yalnız saat
+                if (n < 30000 || n > 80000) return null;
+                return DateTime.FromOADate(Math.Floor(n));
+            }
+            var m = Regex.Match(s, @"(?<![\d])([01]?\d|2[0-3])[:]([0-5]\d)(?!\d)");
+            if (m.Success) { saat = new TimeSpan(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), 0); s = s.Remove(m.Index, m.Length); }
+            // gün.ay.yıl ya da yıl-ay-gün; "12 Mart 2027" gibi yazılar
+            var a = Regex.Match(s, @"(\d{4})-(\d{1,2})-(\d{1,2})");
+            var b = Regex.Match(s, @"(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})");
+            try
+            {
+                if (a.Success) return new DateTime(int.Parse(a.Groups[1].Value), int.Parse(a.Groups[2].Value), int.Parse(a.Groups[3].Value));
+                if (b.Success)
+                {
+                    int y = int.Parse(b.Groups[3].Value); if (y < 100) y += 2000;
+                    return new DateTime(y, int.Parse(b.Groups[2].Value), int.Parse(b.Groups[1].Value));
+                }
+            }
+            catch (ArgumentOutOfRangeException) { return null; }
+            DateTime d;
+            if (Regex.IsMatch(s, @"\d{1,2}\s+\p{L}{3,}") && DateTime.TryParse(s, Tr, DateTimeStyles.None, out d)) return d.Date;
+            return null;
+        }
+
+        // Sütunları başlıklarından, yoksa içeriğinden tanır
+        static List<Eslesme> Tablo(List<string[]> satirlar, List<Video> videolar, bool excel, out string yontem)
+        {
+            yontem = "";
+            var sonuc = new List<Eslesme>();
+            if (satirlar.Count == 0) return sonuc;
+            int sutunSayisi = satirlar.Max(s => s.Length);
+            Func<string[], int, string> al = (s, i) => i >= 0 && i < s.Length ? s[i] : "";
+            int ad = -1, tarih = -1, saat = -1, baslik = -1, aciklama = -1, baslikSatiri = -1;
+            for (int r = 0; r < Math.Min(5, satirlar.Count) && baslikSatiri < 0; r++)
+                for (int i = 0; i < satirlar[r].Length; i++)
+                {
+                    var k = Sade(satirlar[r][i]);
+                    if (k.Length == 0 || k.Length > 30) continue;
+                    if (ad < 0 && (k.Contains("dosya") || k == "video" || k == "videoadi")) ad = i;
+                    else if (tarih < 0 && (k.Contains("tarih") || k.Contains("date"))) tarih = i;
+                    else if (saat < 0 && (k.Contains("saat") || k.Contains("time"))) saat = i;
+                    else if (baslik < 0 && (k.Contains("baslik") || k.Contains("title"))) baslik = i;
+                    else if (aciklama < 0 && (k.Contains("aciklama") || k.Contains("description"))) aciklama = i;
+                    else continue;
+                    baslikSatiri = r;
+                }
+            var veri = satirlar.Skip(baslikSatiri + 1).ToList();
+            TimeSpan? ts;
+            if (ad < 0) ad = Enumerable.Range(0, sutunSayisi).Where(i => veri.Any(s => AdiOlan(al(s, i), videolar) != null)).DefaultIfEmpty(-1).First();
+            if (tarih < 0 && excel) tarih = Enumerable.Range(0, sutunSayisi).Where(i => veri.Count(s => Tarih(al(s, i), out ts) != null) * 2 > veri.Count).DefaultIfEmpty(-1).First();
+            if (tarih < 0 && baslik < 0 && aciklama < 0 && excel) return sonuc;
+
+            bool adla = ad >= 0 && veri.Any(s => AdiOlan(al(s, ad), videolar) != null);
+            if (!excel && !adla && aciklama < 0 && baslik < 0) return sonuc;
+            yontem = adla ? "video adlarına göre" : "SIRAYLA (dosya adı sütunu yok; 1. satır 1. videoya) — kontrol edin";
+            int sira = 0;
+            foreach (var s in veri)
+            {
+                var v = adla ? AdiOlan(al(s, ad), videolar) : sira < videolar.Count ? videolar[sira] : null;
+                sira++;
+                if (v == null) continue;
+                var e = new Eslesme { Video = v };
+                TimeSpan? s1, s2;
+                e.Tarih = Tarih(al(s, tarih), out s1);
+                var st = al(s, saat);
+                Tarih(st, out s2);
+                if (s2 == null && st.StartsWith("#T0")) s2 = TimeSpan.Zero;
+                double n;
+                if (s2 == null && double.TryParse(st, NumberStyles.Float, CultureInfo.InvariantCulture, out n) && n > 0 && n < 1) s2 = TimeSpan.FromMinutes(Math.Round(n * 1440));
+                e.Saat = s2 ?? s1;
+                if (al(s, baslik) != "") e.Baslik = al(s, baslik);
+                if (al(s, aciklama) != "") e.Aciklama = al(s, aciklama);
+                if (e.Tarih != null || e.Saat != null || e.Baslik != null || e.Aciklama != null) sonuc.Add(e);
+            }
+            return sonuc;
+        }
+    }
+}

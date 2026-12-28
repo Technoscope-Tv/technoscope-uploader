@@ -1,0 +1,188 @@
+// Technoscope Uploader — kendi kendine test:  --selftest sonuc.txt
+// Google ve Meta yerine bu bilgisayardaki sahte bir sunucu kullanılır; gerçek hesaplara hiçbir şey gönderilmez.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+
+namespace Technoscope
+{
+    class Sahte
+    {
+        public readonly string Adres; readonly HttpListener l = new HttpListener();
+        public readonly List<string> Istekler = new List<string>(); public long Alinan; public bool BirKezBoz;
+
+        public Sahte()
+        {
+            var t = new TcpListener(IPAddress.Loopback, 0); t.Start(); int port = ((IPEndPoint)t.LocalEndpoint).Port; t.Stop();
+            Adres = "http://localhost:" + port;
+            l.Prefixes.Add(Adres + "/"); l.Start();
+            new Thread(() => { while (l.IsListening) { try { Cevapla(l.GetContext()); } catch { } } }) { IsBackground = true }.Start();
+        }
+
+        void Cevapla(HttpListenerContext c)
+        {
+            var q = c.Request; var y = c.Response;
+            var ms = new MemoryStream(); q.InputStream.CopyTo(ms);
+            string yol = q.Url.AbsolutePath, govde = ms.Length < 100000 ? Encoding.UTF8.GetString(ms.ToArray()) : "";
+            lock (Istekler) Istekler.Add(q.HttpMethod + " " + q.Url.PathAndQuery + " " + govde);
+            string j = "{}";
+            if (yol == "/token") j = "{\"access_token\":\"erisim\"}";
+            else if (yol == "/yukle") { y.Headers["Location"] = Adres + "/oturum"; }
+            else if (yol == "/oturum")
+            {
+                var r = q.Headers["Content-Range"];
+                if (BirKezBoz && r.StartsWith("bytes 262144-")) { BirKezBoz = false; y.StatusCode = 503; }
+                else
+                {
+                    long toplam = long.Parse(r.Substring(r.IndexOf('/') + 1));
+                    if (!r.Contains("*")) Alinan = long.Parse(r.Split('-')[0].Substring(6)) + ms.Length;
+                    if (Alinan >= toplam) j = "{\"id\":\"yt123\"}";
+                    else { y.StatusCode = 308; if (Alinan > 0) y.Headers["Range"] = "bytes=0-" + (Alinan - 1); }
+                }
+            }
+            else if (yol.EndsWith("/playlistItems")) j = "{\"id\":\"x\"}";
+            else if (yol.EndsWith("/playlists")) j = "{\"items\":[{\"id\":\"PL1\",\"snippet\":{\"title\":\"Dersler\"}}]}";
+            else if (yol.EndsWith("/oauth/access_token")) j = "{\"access_token\":\"uzun\"}";
+            else if (yol.EndsWith("/me/accounts")) j = "{\"data\":[{\"id\":\"55\",\"name\":\"Sayfa\",\"access_token\":\"sj\",\"instagram_business_account\":{\"id\":\"77\",\"username\":\"ig\"}}]}";
+            else if (yol.EndsWith("/uploads")) j = "{\"id\":\"upload:abc\"}";
+            else if (yol.Contains("upload:")) { Alinan = ms.Length; j = "{\"h\":\"HANDLE\"}"; }
+            else if (yol.EndsWith("/55/videos")) j = "{\"id\":\"fb1\"}";
+            else if (yol.EndsWith("/77/media")) j = "{\"id\":\"kap1\"}";
+            else if (yol.StartsWith("/rupload/")) { Alinan = ms.Length; j = "{\"success\":true}"; }
+            else if (yol.EndsWith("/kap1")) j = "{\"status_code\":\"FINISHED\"}";
+            else if (yol.EndsWith("/media_publish")) j = "{\"id\":\"ig1\"}";
+            else { y.StatusCode = 404; j = "{\"error\":{\"message\":\"yok\"}}"; }
+            var b = Encoding.UTF8.GetBytes(j);
+            y.ContentLength64 = b.Length; y.OutputStream.Write(b, 0, b.Length); y.Close();
+        }
+
+        public string Bul(string bas) { lock (Istekler) return Istekler.FirstOrDefault(s => s.StartsWith(bas)) ?? ""; }
+    }
+
+    static class Test
+    {
+        static readonly StringBuilder rapor = new StringBuilder();
+        static int hata;
+        static void Kontrol(bool ok, string ad) { rapor.AppendLine((ok ? "OK    " : "HATA  ") + ad); if (!ok) hata++; }
+
+        public static int Calistir(string cikti)
+        {
+            var k = Path.Combine(Path.GetTempPath(), "uploader-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(k);
+            try { Testler(k); }
+            catch (Exception ex) { Kontrol(false, ex.ToString()); }
+            try { Directory.Delete(k, true); } catch { }
+            rapor.AppendLine(hata == 0 ? "TÜMÜ GEÇTİ" : hata + " HATA");
+            File.WriteAllText(cikti, rapor.ToString(), Encoding.UTF8);
+            return hata == 0 ? 0 : 1;
+        }
+
+        static void Testler(string k)
+        {
+            var s = new Sahte();
+            YouTube.Api = s.Adres + "/yt"; YouTube.Yukle = s.Adres + "/yukle"; YouTube.Jeton = s.Adres + "/token"; YouTube.Parca = 262144;
+            Meta.Api = s.Adres + "/g"; Meta.Rupload = s.Adres + "/rupload/"; Meta.Bekleme = 10;
+
+            var dosya = Path.Combine(k, "Bölüm 1.mp4");
+            var icerik = new byte[700000]; new Random(1).NextBytes(icerik); File.WriteAllBytes(dosya, icerik);
+
+            // Depo, parmak izi, gizli anahtar
+            var d = new Depo(Path.Combine(k, "depo"));
+            var a = d.Ayar;
+            a.YtKimlik = "id"; a.YtGizli = Gizle.Sakla("gizli"); a.YtYenileme = Gizle.Sakla("yenile");
+            Kontrol(Gizle.Ac(a.YtGizli) == "gizli" && a.YtGizli != "gizli", "Gizli anahtar şifreli saklanıyor");
+            var zaman = DateTime.Today.AddDays(3).AddHours(18).AddMinutes(30);
+            var v = new Video { Dosya = dosya, Baslik = "Başlık ğüş", Aciklama = "Satır 1\nSatır 2", Zaman = zaman, Yt = true, Fb = true, Ig = true, Parmak = Depo.ParmakIzi(dosya), ListeId = "PL1" };
+            d.Videolar.Add(v); d.Kaydet(); d.Kaydet();
+            var d2 = new Depo(Path.Combine(k, "depo"));
+            Kontrol(d2.Videolar.Count == 1 && d2.Videolar[0].Zaman == zaman && d2.Videolar[0].Baslik == v.Baslik, "Liste kaydedilip geri okunuyor (saat kaymıyor)");
+            var kopya = Path.Combine(k, "baska ad.mp4"); File.Copy(dosya, kopya);
+            Kontrol(Depo.ParmakIzi(kopya) == v.Parmak, "Adı değişen aynı video tanınıyor");
+
+            // Meta bağlantısı
+            string uzun;
+            var sayfalar = Meta.Baglan("999", "g", "kisa", out uzun);
+            Kontrol(uzun == "uzun" && sayfalar.Count == 1 && sayfalar[0].IgId == "77", "Facebook Sayfası ve Instagram hesabı bulunuyor");
+            a.FbAppId = "999"; a.FbJeton = Gizle.Sakla(uzun); a.FbSayfaId = "55"; a.FbSayfaJeton = Gizle.Sakla("sj"); a.IgId = "77";
+            Kontrol(YouTube.Listeler(a).Single()[1] == "Dersler", "Oynatma listeleri okunuyor");
+
+            // Sıra kuralları
+            var simdi = DateTime.Now;
+            var w = new Video { Zaman = simdi.AddDays(40) };
+            Kontrol(Gonderici.Hazir(w, 0, simdi) && !Gonderici.Hazir(w, 1, simdi) && !Gonderici.Hazir(w, 2, simdi), "40 gün sonrası: yalnız YouTube hemen yüklenir");
+            w.Zaman = simdi.AddDays(3);
+            Kontrol(Gonderici.Hazir(w, 1, simdi) && !Gonderici.Hazir(w, 2, simdi), "3 gün sonrası: Facebook hemen planlanır, Instagram bekler");
+            w.Zaman = simdi.AddMinutes(-1);
+            Kontrol(Gonderici.Hazir(w, 2, simdi) && !Gonderici.Kacti(w, 2, simdi), "Saati gelen gönderilir");
+            w.Zaman = simdi.AddHours(-2);
+            Kontrol(Gonderici.Kacti(w, 2, simdi), "Saati kaçan sorulmadan gönderilmez");
+
+            // Gönderim
+            var g = new Gonderici(d);
+            v.Isler[0].Durum = v.Isler[1].Durum = v.Isler[2].Durum = Durum.Sirada;
+            s.BirKezBoz = true;
+            Kontrol(g.Tur() && v.Isler[0].Durum == Durum.Tamam && v.Isler[0].VideoId == "yt123" && s.Alinan == icerik.Length, "YouTube parça parça yüklüyor, hatadan sonra devam ediyor " + v.Isler[0].Not);
+            var bas = s.Bul("POST /yukle");
+            Kontrol(bas.Contains("\"publishAt\":\"" + zaman.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture)) && bas.Contains("\"private\""), "YouTube'da yayın saati doğru planlanıyor");
+            Kontrol(s.Bul("POST /yt/playlistItems").Contains("PL1"), "Oynatma listesine ekleniyor");
+            s.Alinan = 0;
+            Kontrol(g.Tur() && v.Isler[1].Durum == Durum.Tamam && s.Alinan == icerik.Length, "Facebook yüklemesi " + v.Isler[1].Not);
+            var fb = s.Bul("POST /g/55/videos");
+            Kontrol(fb.Contains("published=false") && fb.Contains("scheduled_publish_time=") && fb.Contains("fbuploader_video_file_chunk=HANDLE"), "Facebook'ta planlanıyor");
+            Kontrol(!g.Tur() && v.Isler[2].Durum == Durum.Sirada, "Instagram saatini bekliyor");
+            v.Zaman = DateTime.Now.AddSeconds(-5); s.Alinan = 0;
+            Kontrol(g.Tur() && v.Isler[2].Durum == Durum.Tamam && s.Alinan == icerik.Length && s.Bul("POST /g/77/media_publish").Contains("kap1"), "Instagram saati gelince yayınlıyor " + v.Isler[2].Not);
+            Kontrol(d.Yuklenmis(v, 0) != null && d.Yuklenmis(v, 1) != null && d.Yuklenmis(new Video { Parmak = v.Parmak }, 2) != null, "Yüklenen video hatırlanıyor (ikinci kez sorulur)");
+            var eski = new Video { Dosya = dosya, Zaman = DateTime.Now.AddDays(-1), Yt = true };
+            eski.Isler[0].Durum = Durum.Sirada; d.Videolar.Add(eski);
+            Kontrol(!g.Tur() && eski.Isler[0].Durum == Durum.Kacti, "Saati geçen video bekletiliyor");
+
+            // Eksik bilgi
+            var bos = new Video { Dosya = dosya, Baslik = "x" };
+            var e = AnaForm.Eksikler(bos, a);
+            Kontrol(e.Contains("platform seçilmedi") && e.Contains("yayın tarihi seçilmedi"), "Eksik bilgiyle gönderilmiyor");
+
+            Belgeler(k);
+        }
+
+        static void Zip(string yol, params string[] adIcerik)
+        {
+            using (var z = new ZipArchive(File.Create(yol), ZipArchiveMode.Create))
+                for (int i = 0; i + 1 < adIcerik.Length; i += 2)
+                    using (var w = new StreamWriter(z.CreateEntry(adIcerik[i]).Open(), new UTF8Encoding(false))) w.Write(adIcerik[i + 1]);
+        }
+
+        static void Belgeler(string k)
+        {
+            var vs = new List<Video> { new Video { Dosya = Path.Combine(k, "Bölüm 1.mp4") }, new Video { Dosya = Path.Combine(k, "bolum_2.mp4") } };
+            Func<string, string> p = t => "<w:p><w:r><w:t>" + t + "</w:t></w:r></w:p>";
+            Func<string, string> docx = g => "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>" + g + "</w:body></w:document>";
+            var yol = Path.Combine(k, "a.docx");
+            Zip(yol, "word/document.xml", docx(p("Bölüm 1.mp4") + p("Başlık: İlk ders") + p("Açıklama: Birinci.") + p("İkinci satır.") + p("Bölüm 2") + p("Diğer metin.")));
+            string y;
+            var l = Dosyalar.Word(yol, vs, out y);
+            Kontrol(l.Count == 2 && l[0].Baslik == "İlk ders" && l[0].Aciklama == "Birinci.\nİkinci satır." && l[1].Aciklama == "Diğer metin.", "Word: video adına göre");
+            var yol2 = Path.Combine(k, "b.docx");
+            Zip(yol2, "word/document.xml", docx(p("Video 1") + p("A metni") + p("Video 2") + p("B metni")));
+            l = Dosyalar.Word(yol2, vs, out y);
+            Kontrol(l.Count == 2 && l[1].Aciklama == "B metni" && y.StartsWith("SIRAYLA"), "Word: numaralı bölümler sırayla");
+
+            Func<string, string, string> h = (r, t) => "<c r=\"" + r + "\" t=\"inlineStr\"><is><t>" + t + "</t></is></c>";
+            var x = Path.Combine(k, "c.xlsx");
+            double seri = new DateTime(2027, 3, 12).ToOADate();
+            Zip(x, "xl/styles.xml", "<styleSheet><cellXfs><xf numFmtId=\"0\"/><xf numFmtId=\"14\"/><xf numFmtId=\"20\"/></cellXfs></styleSheet>",
+                "xl/worksheets/sheet1.xml", "<worksheet><sheetData><row r=\"1\">" + h("A1", "Yayın Tarihi") + h("B1", "Saat") + h("C1", "Dosya Adı") + "</row>" +
+                "<row r=\"2\"><c r=\"A2\" s=\"1\"><v>" + seri + "</v></c><c r=\"B2\" s=\"2\"><v>0.75</v></c>" + h("C2", "bolum 2") + "</row>" +
+                "<row r=\"3\">" + h("A3", "15.04.2027") + h("B3", "09:05") + h("C3", "Bölüm 1.mp4") + "</row></sheetData></worksheet>");
+            l = Dosyalar.Excel(x, vs, out y);
+            foreach (var es in l) AnaForm.Uygula(es);
+            Kontrol(l.Count == 2 && vs[1].Zaman == new DateTime(2027, 3, 12, 18, 0, 0) && vs[0].Zaman == new DateTime(2027, 4, 15, 9, 5, 0), "Excel: tarih ve saat dosya adına göre");
+        }
+    }
+}
