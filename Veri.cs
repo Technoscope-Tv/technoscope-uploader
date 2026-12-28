@@ -17,16 +17,18 @@ namespace Technoscope
 
     public class Is
     {
-        public Durum Durum; public int Yuzde; public string Not = "", VideoId = ""; public bool HemenOk;
+        public Durum Durum; public int Yuzde; public string Not = "", VideoId = ""; public bool HemenOk; public string Sayfa = "";   // sıraya alınırken seçili Facebook Sayfası
     }
 
     public class Video
     {
         public string Dosya = "", Baslik = "", Aciklama = "", ListeId = "", Parmak = "";
         public DateTime Zaman = TarihYok;
-        public bool Yt, Fb, Ig;
-        public Is[] Isler = { new Is(), new Is(), new Is() };
-        public bool Secili(int p) { return p == 0 ? Yt : p == 1 ? Fb : Ig; }
+        public bool Yt, Fb, Ig, Fb2;
+        // 0 YouTube, 1 Facebook 1. Sayfa, 2 Instagram, 3 Facebook 2. Sayfa
+        public const int Adet = 4;
+        public Is[] Isler = { new Is(), new Is(), new Is(), new Is() };
+        public bool Secili(int p) { return p == 0 ? Yt : p == 1 ? Fb : p == 2 ? Ig : Fb2; }
         public static readonly DateTime TarihYok = new DateTime(2000, 1, 1);
         public bool TarihVar { get { return Zaman.Year > 2000; } }
         public bool Kilitli { get { return Isler.Any(i => i.Durum == Durum.Yukleniyor || i.Durum == Durum.Tamam || i.Durum == Durum.Belirsiz); } }
@@ -40,6 +42,7 @@ namespace Technoscope
         public bool YtCocuk;
         public string FbAppId = "", FbGizli = "", FbJeton = "", FbSayfaId = "", FbSayfaAd = "", FbSayfaJeton = "", IgId = "", IgAd = "";
         public DateTime FbTarih;
+        public string FbSayfa2Id = "", FbSayfa2Ad = "", FbSayfa2Jeton = "";
         public string Tema = "";
         public bool Tepsi, SaatYaninda;
     }
@@ -62,7 +65,6 @@ namespace Technoscope
 
     public class Depo
     {
-        public static readonly string[] Platformlar = { "YouTube", "Facebook", "Instagram" };
         public readonly object Kilit = new object();
         public readonly string Klasor;
         public Ayar Ayar = new Ayar();
@@ -79,10 +81,11 @@ namespace Technoscope
             foreach (var v in Videolar)
             {
                 v.Zaman = Yerel(v.Zaman);
+                if (v.Isler.Length < Video.Adet) v.Isler = v.Isler.Concat(Enumerable.Range(v.Isler.Length, Video.Adet - v.Isler.Length).Select(x => new Is())).ToArray();
                 foreach (var i in v.Isler)
                     if (i.Durum == Durum.Yukleniyor) { i.Durum = Durum.Belirsiz; i.Not = "Program yükleme sürerken kapanmış. Platformda kontrol edin."; }
             }
-            foreach (var g in Gecmis) g.Tarih = Yerel(g.Tarih);
+            foreach (var g in Gecmis) { g.Tarih = Yerel(g.Tarih); if (g.Platform == "Facebook") g.Platform = "Facebook:" + Ayar.FbSayfaId; }
             Ayar.FbTarih = Yerel(Ayar.FbTarih);
         }
 
@@ -122,9 +125,22 @@ namespace Technoscope
             }
         }
 
+        // Ekranda görünen ad
+        public string Ad(int p)
+        {
+            if (p == 0) return "YouTube";
+            if (p == 2) return "Instagram";
+            if (p == 1) return Ayar.FbSayfa2Id == "" ? "Facebook" : Ayar.FbSayfaAd;
+            return Ayar.FbSayfa2Id == "" ? "Facebook 2" : Ayar.FbSayfa2Ad;
+        }
+
+        // Geçmişte Facebook her Sayfa için ayrı tutulur
+        public string Anahtar(int p) { return p == 1 ? "Facebook:" + Ayar.FbSayfaId : p == 3 ? "Facebook:" + Ayar.FbSayfa2Id : p == 0 ? "YouTube" : "Instagram"; }
+
         public Gecmis Yuklenmis(Video v, int p)
         {
-            lock (Kilit) return Gecmis.LastOrDefault(g => g.Parmak == v.Parmak && g.Platform == Platformlar[p]);
+            var k = Anahtar(p);
+            lock (Kilit) return Gecmis.LastOrDefault(g => g.Parmak == v.Parmak && g.Platform == k);
         }
     }
 
@@ -155,7 +171,7 @@ namespace Technoscope
         {
             var kalan = v.Zaman - simdi;
             if (p == 0) return true;                                                  // YouTube kendisi planlar
-            if (p == 1) return kalan <= TimeSpan.Zero || kalan > FbEnErken && kalan <= FbEnGec;
+            if (p == 1 || p == 3) return kalan <= TimeSpan.Zero || kalan > FbEnErken && kalan <= FbEnGec;
             return kalan <= TimeSpan.Zero;                                            // Instagram'da planlama yok
         }
 
@@ -168,7 +184,7 @@ namespace Technoscope
             lock (depo.Kilit)
                 foreach (var v in depo.Videolar.OrderBy(x => x.Zaman))
                 {
-                    for (int i = 0; i < 3 && video == null; i++)
+                    for (int i = 0; i < Video.Adet && video == null; i++)
                     {
                         if (v.Isler[i].Durum != Durum.Sirada) continue;
                         if (Kacti(v, i, DateTime.Now)) { v.Isler[i].Durum = Durum.Kacti; kacti = true; }
@@ -204,9 +220,11 @@ namespace Technoscope
                         try { YouTube.ListeyeEkle(a, v.ListeId, s.VideoId); }
                         catch (Exception ex) { s.Not = "Video yüklendi ama oynatma listesine eklenemedi: " + ex.Message; }
                 }
-                else if (p == 1)
+                else if (p == 1 || p == 3)
                 {
-                    s.VideoId = Meta.FacebookGonder(a, v.Dosya, v.Baslik, v.Aciklama, planli ? (DateTime?)zaman : null, yuzde);
+                    string sayfa = p == 1 ? a.FbSayfaId : a.FbSayfa2Id;
+                    if (s.Sayfa != "" && s.Sayfa != sayfa) throw new Exception("Facebook Sayfa seçimi değişmiş. Yeniden \"Seçilenleri gönder\"e basın.");
+                    s.VideoId = Meta.FacebookGonder(a, sayfa, p == 1 ? a.FbSayfaJeton : a.FbSayfa2Jeton, v.Dosya, v.Baslik, v.Aciklama, planli ? (DateTime?)zaman : null, yuzde);
                     Kayit(v, p, s.VideoId);
                 }
                 else
@@ -214,7 +232,7 @@ namespace Technoscope
                     s.VideoId = Meta.InstagramGonder(a, v.Dosya, InstagramYazisi(v), yuzde, () => Dur);
                     Kayit(v, p, s.VideoId);
                 }
-                if (s.Not == "") s.Not = planli && p < 2 ? "Planlandı" : "Yayınlandı";
+                if (s.Not == "") s.Not = planli && p != 2 ? "Planlandı" : "Yayınlandı";
                 s.Yuzde = 100; s.Durum = Durum.Tamam;
             }
             catch (BelirsizHata ex) { s.Durum = Durum.Belirsiz; s.Not = ex.Message; }
@@ -227,7 +245,7 @@ namespace Technoscope
 
         void Kayit(Video v, int p, string id)
         {
-            lock (depo.Kilit) depo.Gecmis.Add(new Gecmis { Parmak = v.Parmak, Platform = Depo.Platformlar[p], VideoId = id, Tarih = DateTime.Now });
+            lock (depo.Kilit) depo.Gecmis.Add(new Gecmis { Parmak = v.Parmak, Platform = depo.Anahtar(p), VideoId = id, Tarih = DateTime.Now });
         }
     }
 

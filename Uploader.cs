@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("YouTube, Facebook ve Instagram video yükleyici")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyVersion("3.0.0.0")]
+[assembly: AssemblyFileVersion("3.0.0.0")]
 
 namespace Technoscope
 {
@@ -133,7 +133,7 @@ namespace Technoscope
                 d.Videolar[0].Isler[1] = new Is { Durum = Durum.Yukleniyor, Yuzde = 46 };
                 d.Videolar[0].Isler[2] = new Is { Durum = Durum.Sirada };
                 d.Videolar.Add(new Video { Dosya = "Kisa video.mp4", Baslik = "PTP kısaca", Zaman = y.AddDays(3), Yt = true });
-                d.Ayar.YtYenileme = "x"; d.Ayar.YtKanal = "Technoscope"; d.Ayar.FbSayfaId = "1"; d.Ayar.FbSayfaAd = "Technoscope"; d.Ayar.IgId = "2"; d.Ayar.IgAd = "technoscope_tv";
+                d.Ayar.YtYenileme = "x"; d.Ayar.YtKanal = "Technoscope"; d.Ayar.FbSayfaId = "1"; d.Ayar.FbSayfaAd = "Technoscope"; d.Ayar.IgId = "2"; d.Ayar.IgAd = "technoscope_tv"; d.Ayar.FbSayfa2Id = "3"; d.Ayar.FbSayfa2Ad = "Technoscope Deutsch"; d.Videolar[0].Fb2 = true;
                 AnaForm.Demo = true;
                 using (var f = new AnaForm(d, new Gonderici(d)) { StartPosition = FormStartPosition.Manual, Location = new Point(0, 0), ShowInTaskbar = false })
                 {
@@ -167,7 +167,7 @@ namespace Technoscope
         readonly Depo depo; readonly Gonderici gonderici;
         Button[] sekmeDugme; Panel[] sekme;
         ListView liste;
-        TextBox txtBaslik, txtAciklama; DateTimePicker dtTarih, dtSaat; CheckBox chkYt, chkFb, chkIg; ComboBox cmbListe; Label lblNot;
+        TextBox txtBaslik, txtAciklama; DateTimePicker dtTarih, dtSaat; CheckBox chkYt, chkFb, chkIg, chkFb2; ComboBox cmbSayfa2; ComboBox cmbListe; Label lblNot;
         Button btnGonder; ProgressBar cubuk; Label lblAltDurum;
         Label lblYt, lblFb, lblIg; CheckBox chkCocuk;
         TextBox txtApp, txtGizli, txtJeton; ComboBox cmbSayfa; List<MetaSayfa> sayfalar = new List<MetaSayfa>();
@@ -264,14 +264,13 @@ namespace Technoscope
             yukleniyor = false;
             ResumeLayout(false);
             PerformLayout();
-            float olcek = CurrentAutoScaleDimensions.Width / 96f;
-            if (olcek > 1.01f) foreach (ColumnHeader c in liste.Columns) c.Width = (int)(c.Width * olcek);
+            Durumlar();   // sütun genişlikleri ekran ölçeğine göre
 
             degistiOlay = () => degisti = true;
             bittiOlay = (v, p) =>
             {
                 var s = v.Isler[p];
-                lock (haberler) haberler.Add(Depo.Platformlar[p] + ": " + Path.GetFileName(v.Dosya) + " — " + (s.Durum == Durum.Tamam ? s.Not : "hata: " + s.Not));
+                lock (haberler) haberler.Add(depo.Ad(p) + ": " + Path.GetFileName(v.Dosya) + " — " + (s.Durum == Durum.Tamam ? s.Not : "hata: " + s.Not));
             };
             gonderici.Degisti += degistiOlay; gonderici.Bitti += bittiOlay;
             zamanlayici = new System.Windows.Forms.Timer { Interval = 400 };
@@ -343,7 +342,7 @@ namespace Technoscope
             p.Controls.Add(Dugme("Listeden çıkar", 220, 2, 118, Cikar));
             liste = new ListView { Location = new Point(0, 40), Size = new Size(556, 362), View = View.Details, FullRowSelect = true, MultiSelect = true, HideSelection = false, ShowItemToolTips = true };
             liste.Columns.Add("Video", 190); liste.Columns.Add("Tarih", 104);
-            foreach (var ad in Depo.Platformlar) liste.Columns.Add(ad, 85);
+            foreach (var n in Sutunlar) liste.Columns.Add(depo.Ad(n), 85);
             liste.SelectedIndexChanged += (o, e) => SeciliyiGoster();
             p.Controls.Add(liste);
             p.Controls.Add(Dugme("Word'den açıklama al", 0, 410, 180, () => Aktar(false)));
@@ -354,29 +353,31 @@ namespace Technoscope
             txtBaslik = new TextBox { Location = new Point(x, 28), Size = new Size(364, 26) };
             txtBaslik.TextChanged += (o, e) => Yazildi(v => v.Baslik = txtBaslik.Text);
             Yazi(p, "Açıklama", x, 60);
-            txtAciklama = new TextBox { Location = new Point(x, 80), Size = new Size(364, 130), Multiline = true, AcceptsReturn = true, ScrollBars = ScrollBars.Vertical, MaxLength = 20000 };
+            txtAciklama = new TextBox { Location = new Point(x, 80), Size = new Size(364, 90), Multiline = true, AcceptsReturn = true, ScrollBars = ScrollBars.Vertical, MaxLength = 20000 };
             txtAciklama.TextChanged += (o, e) => Yazildi(v => v.Aciklama = txtAciklama.Text.Replace("\r\n", "\n"));
-            Yazi(p, "Yayın tarihi (kutuyu işaretleyin)", x, 218);
-            dtTarih = new DateTimePicker { Location = new Point(x, 238), Size = new Size(240, 26), Format = DateTimePickerFormat.Long, ShowCheckBox = true };
-            Yazi(p, "Saat", x + 256, 218);
-            dtSaat = new DateTimePicker { Location = new Point(x + 256, 238), Size = new Size(108, 26), Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Value = DateTime.Today.AddHours(12) };
+            Yazi(p, "Yayın tarihi (kutuyu işaretleyin)", x, 178);
+            dtTarih = new DateTimePicker { Location = new Point(x, 198), Size = new Size(240, 26), Format = DateTimePickerFormat.Long, ShowCheckBox = true };
+            Yazi(p, "Saat", x + 256, 178);
+            dtSaat = new DateTimePicker { Location = new Point(x + 256, 198), Size = new Size(108, 26), Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Value = DateTime.Today.AddHours(12) };
             EventHandler zaman = (o, e) => Yazildi(v => v.Zaman = (dtTarih.Checked ? dtTarih.Value.Date : Video.TarihYok) + new TimeSpan(dtSaat.Value.Hour, dtSaat.Value.Minute, 0));
             dtTarih.ValueChanged += zaman; dtSaat.ValueChanged += zaman;
-            chkYt = new CheckBox { Text = "YouTube", Location = new Point(x, 272), AutoSize = true };
-            chkFb = new CheckBox { Text = "Facebook", Location = new Point(x + 110, 272), AutoSize = true };
-            chkIg = new CheckBox { Text = "Instagram", Location = new Point(x + 230, 272), AutoSize = true };
+            chkYt = new CheckBox { Text = "YouTube", Location = new Point(x, 232), AutoSize = true };
+            chkIg = new CheckBox { Text = "Instagram", Location = new Point(x + 120, 232), AutoSize = true };
+            chkFb = new CheckBox { Text = "Facebook", Location = new Point(x, 254), Size = new Size(364, 22), AutoEllipsis = true, UseMnemonic = false };
+            chkFb2 = new CheckBox { Location = new Point(x, 276), Size = new Size(364, 22), AutoEllipsis = true, UseMnemonic = false };
+            chkFb2.CheckedChanged += (o, e) => Yazildi(v => { v.Fb2 = chkFb2.Checked; if (!v.Fb2) Vazgec(v, 3); });
             chkYt.CheckedChanged += (o, e) => Yazildi(v => { v.Yt = chkYt.Checked; if (!v.Yt) Vazgec(v, 0); });
             chkFb.CheckedChanged += (o, e) => Yazildi(v => { v.Fb = chkFb.Checked; if (!v.Fb) Vazgec(v, 1); });
             chkIg.CheckedChanged += (o, e) => Yazildi(v => { v.Ig = chkIg.Checked; if (!v.Ig) Vazgec(v, 2); });
-            Yazi(p, "YouTube oynatma listesi", x, 300);
-            cmbListe = new ComboBox { Location = new Point(x, 320), Size = new Size(272, 26), DropDownStyle = ComboBoxStyle.DropDownList };
+            Yazi(p, "YouTube oynatma listesi", x, 302);
+            cmbListe = new ComboBox { Location = new Point(x, 322), Size = new Size(272, 26), DropDownStyle = ComboBoxStyle.DropDownList };
             cmbListe.SelectedIndexChanged += (o, e) => Yazildi(v => { int i = cmbListe.SelectedIndex; if (i == 0) v.ListeId = ""; else if (i > 0 && i <= listeler.Count) v.ListeId = listeler[i - 1][0]; });
-            p.Controls.Add(Dugme("Yenile", x + 278, 318, 86, ListeleriAl));
-            lblNot = Yazi(p, "", x, 352, 364, 48);
+            p.Controls.Add(Dugme("Yenile", x + 278, 320, 86, ListeleriAl));
+            lblNot = Yazi(p, "", x, 354, 364, 48);
             btnGonder = Dugme("Seçilenleri gönder", x, 404, 364, GonderTiklandi, true);
             btnGonder.Height = 38;
             cubuk = new ProgressBar { Location = new Point(364, 414), Size = new Size(192, 22), Visible = false };
-            p.Controls.AddRange(new Control[] { txtBaslik, txtAciklama, dtTarih, dtSaat, chkYt, chkFb, chkIg, cmbListe, btnGonder, cubuk });
+            p.Controls.AddRange(new Control[] { txtBaslik, txtAciklama, dtTarih, dtSaat, chkYt, chkIg, chkFb, chkFb2, cmbListe, btnGonder, cubuk });
         }
 
         static void Vazgec(Video v, int p) { var s = v.Isler[p]; if (s.Durum == Durum.Sirada || s.Durum == Durum.Hata || s.Durum == Durum.Kacti) v.Isler[p] = new Is(); }
@@ -402,7 +403,7 @@ namespace Technoscope
             bool tarihli = v != null && v.TarihVar;
             dtTarih.Value = tarihli ? v.Zaman : DateTime.Today.AddDays(1); dtTarih.Checked = tarihli;
             dtSaat.Value = DateTime.Today + (v != null && (v.TarihVar || v.Zaman.TimeOfDay != TimeSpan.Zero) ? v.Zaman.TimeOfDay : TimeSpan.FromHours(12));
-            chkYt.Checked = v != null && v.Yt; chkFb.Checked = v != null && v.Fb; chkIg.Checked = v != null && v.Ig;
+            chkFb2.Checked = v != null && v.Fb2; chkYt.Checked = v != null && v.Yt; chkFb.Checked = v != null && v.Fb; chkIg.Checked = v != null && v.Ig;
             cmbListe.Items.Clear();
             cmbListe.Items.Add("(listeye ekleme)");
             foreach (var l in listeler) cmbListe.Items.Add(l[1]);
@@ -411,8 +412,8 @@ namespace Technoscope
             cmbListe.SelectedIndex = i;
             bool acik = v != null && !v.Kilitli;
             foreach (var c in new Control[] { txtBaslik, txtAciklama, dtTarih, dtSaat, cmbListe }) c.Enabled = acik;
-            var kutular = new[] { chkYt, chkFb, chkIg };
-            for (int k = 0; k < 3; k++) kutular[k].Enabled = v != null && v.Isler[k].Durum != Durum.Yukleniyor && v.Isler[k].Durum != Durum.Tamam;
+            var kutular = new[] { chkYt, chkFb, chkIg, chkFb2 };
+            for (int k = 0; k < Video.Adet; k++) kutular[k].Enabled = v != null && v.Isler[k].Durum != Durum.Yukleniyor && v.Isler[k].Durum != Durum.Tamam;
             NotYaz(v);
             yukleniyor = onceki;
         }
@@ -421,7 +422,7 @@ namespace Technoscope
         {
             if (v == null) { lblNot.Text = liste.Items.Count == 0 ? "\"Video ekle\" ya da \"Klasör ekle\" ile başlayın." : liste.SelectedItems.Count > 1 ? liste.SelectedItems.Count + " video seçili. Bilgi yazmak için tek video seçin." : "Bir video seçin."; return; }
             var n = new List<string>();
-            for (int p = 0; p < 3; p++) if (v.Isler[p].Not != "") n.Add(Depo.Platformlar[p] + ": " + v.Isler[p].Not);
+            for (int p = 0; p < Video.Adet; p++) if (v.Isler[p].Not != "") n.Add(depo.Ad(p) + ": " + v.Isler[p].Not);
             lblNot.Text = string.Join("\n", n);
             new ToolTip().SetToolTip(lblNot, lblNot.Text);
         }
@@ -444,7 +445,7 @@ namespace Technoscope
         void Satir(ListViewItem it)
         {
             var v = (Video)it.Tag;
-            var d = new[] { Path.GetFileName(v.Dosya), v.TarihVar ? v.Zaman.ToString("dd.MM.yy HH:mm") : "—", DurumYazisi(v, 0), DurumYazisi(v, 1), DurumYazisi(v, 2) };
+            var d = new[] { Path.GetFileName(v.Dosya), v.TarihVar ? v.Zaman.ToString("dd.MM.yy HH:mm") : "—" }.Concat(Sutunlar.Select(p => DurumYazisi(v, p))).ToArray();
             while (it.SubItems.Count < d.Length) it.SubItems.Add("");
             for (int i = 0; i < d.Length; i++) if (it.SubItems[i].Text != d[i]) it.SubItems[i].Text = d[i];
             it.ToolTipText = v.Dosya;
@@ -489,7 +490,7 @@ namespace Technoscope
                         if (depo.Videolar.Any(x => x.Parmak == v.Parmak)) { atlanan.Add(Path.GetFileName(f) + " (zaten listede)"); continue; }
                         depo.Videolar.Add(v);
                     }
-                    if (Enumerable.Range(0, 3).Any(p => depo.Yuklenmis(v, p) != null)) onceki.Add(Path.GetFileName(f));
+                    if (Enumerable.Range(0, Video.Adet).Any(p => depo.Yuklenmis(v, p) != null)) onceki.Add(Path.GetFileName(f));
                     eklendi++;
                 }
                 catch (Exception ex) { atlanan.Add(Path.GetFileName(f) + " (" + ex.Message + ")"); }
@@ -604,7 +605,7 @@ namespace Technoscope
             var e = new List<string>();
             var u = Path.GetExtension(v.Dosya).ToLowerInvariant();
             if (!File.Exists(v.Dosya)) e.Add("dosya bulunamadı");
-            if (!v.Yt && !v.Fb && !v.Ig) e.Add("platform seçilmedi");
+            if (!v.Yt && !v.Fb && !v.Ig && !v.Fb2) e.Add("platform seçilmedi");
             if (!v.TarihVar) e.Add("yayın tarihi seçilmedi");
             if (v.Baslik.Trim() == "") e.Add("başlık boş");
             if (v.Yt)
@@ -615,12 +616,13 @@ namespace Technoscope
                 if (v.Baslik.IndexOfAny(new[] { '<', '>' }) >= 0 || v.Aciklama.IndexOfAny(new[] { '<', '>' }) >= 0) e.Add("YouTube < ve > işaretlerini kabul etmiyor");
             }
             if (v.Fb && a.FbSayfaId == "") e.Add("Facebook bağlı değil");
+            if (v.Fb2 && a.FbSayfa2Id == "") e.Add("2. Facebook Sayfası seçili değil");
             if (v.Ig)
             {
                 if (a.IgId == "") e.Add("Instagram bağlı değil");
                 if (Gonderici.InstagramYazisi(v).Length > 2200) e.Add("Instagram yazısı en fazla 2200 harf olabilir");
             }
-            if ((v.Fb || v.Ig) && u != ".mp4" && u != ".mov") e.Add("Facebook ve Instagram için MP4 ya da MOV gerekir");
+            if ((v.Fb || v.Ig || v.Fb2) && u != ".mp4" && u != ".mov") e.Add("Facebook ve Instagram için MP4 ya da MOV gerekir");
             return e;
         }
 
@@ -634,11 +636,11 @@ namespace Technoscope
             {
                 var e = Eksikler(v, depo.Ayar);
                 if (e.Count > 0) { sorunlar.Add(Path.GetFileName(v.Dosya) + ": " + string.Join(", ", e)); continue; }
-                for (int p = 0; p < 3; p++)
+                for (int p = 0; p < Video.Adet; p++)
                 {
                     var s = v.Isler[p];
                     if (!v.Secili(p) || s.Durum == Durum.Sirada || s.Durum == Durum.Yukleniyor || s.Durum == Durum.Tamam) continue;
-                    string ad = "\"" + Path.GetFileName(v.Dosya) + "\" — " + Depo.Platformlar[p];
+                    string ad = "\"" + Path.GetFileName(v.Dosya) + "\" — " + depo.Ad(p);
                     var g = depo.Yuklenmis(v, p);
                     if (g != null && !Sor(ad + "\n\nBu video " + g.Tarih.ToString("dd.MM.yyyy HH:mm") + " tarihinde zaten yüklenmiş.\nYine de İKİNCİ KEZ yüklensin mi?")) continue;
                     if (s.Durum == Durum.Belirsiz && !Sor(ad + "\n\n" + s.Not + "\n\nPlatformda kontrol ettiniz ve video orada yok mu? Tekrar yüklensin mi?")) continue;
@@ -648,7 +650,7 @@ namespace Technoscope
                         if (!Sor(ad + "\n\nSeçilen saat (" + v.Zaman.ToString("dd.MM.yyyy HH:mm") + ") geçmiş. Şimdi yayınlansın mı?")) continue;
                         hemen = true;
                     }
-                    lock (depo.Kilit) v.Isler[p] = new Is { Durum = Durum.Sirada, HemenOk = hemen };
+                    lock (depo.Kilit) v.Isler[p] = new Is { Durum = Durum.Sirada, HemenOk = hemen, Sayfa = SayfaKimligi(p) };
                     siraya++;
                 }
             }
@@ -671,12 +673,12 @@ namespace Technoscope
                 // Yazılan metin bölünmesin diye yalnız kilit durumu değişince yeniden doldurulur
                 if (v != null && (v.Kilitli == txtBaslik.Enabled || v.Isler.Any(s => s.Durum == Durum.Tamam || s.Durum == Durum.Yukleniyor))) SeciliyiGoster(); else NotYaz(v);
                 Video aktif = null; int ap = 0;
-                lock (depo.Kilit) foreach (var x in depo.Videolar) for (int p = 0; p < 3; p++) if (x.Isler[p].Durum == Durum.Yukleniyor) { aktif = x; ap = p; }
+                lock (depo.Kilit) foreach (var x in depo.Videolar) for (int p = 0; p < Video.Adet; p++) if (x.Isler[p].Durum == Durum.Yukleniyor) { aktif = x; ap = p; }
                 cubuk.Visible = aktif != null;
                 if (aktif != null)
                 {
                     cubuk.Value = Math.Max(0, Math.Min(100, aktif.Isler[ap].Yuzde));
-                    AltDurum(Depo.Platformlar[ap] + " yükleniyor: " + Path.GetFileName(aktif.Dosya) + "  %" + aktif.Isler[ap].Yuzde, Metin);
+                    AltDurum(depo.Ad(ap) + " yükleniyor: " + Path.GetFileName(aktif.Dosya) + "  %" + aktif.Isler[ap].Yuzde, Metin);
                 }
             }
             List<string> h;
@@ -701,15 +703,26 @@ namespace Technoscope
         void KacanlariSor()
         {
             Video v = null; int p = 0;
-            lock (depo.Kilit) foreach (var x in depo.Videolar) for (int i = 0; i < 3 && v == null; i++) if (x.Isler[i].Durum == Durum.Kacti) { v = x; p = i; }
+            lock (depo.Kilit) foreach (var x in depo.Videolar) for (int i = 0; i < Video.Adet && v == null; i++) if (x.Isler[i].Durum == Durum.Kacti) { v = x; p = i; }
             if (v == null) return;
             soruyor = true;
             AnaGoster();
-            bool evet = Sor("\"" + Path.GetFileName(v.Dosya) + "\" — " + Depo.Platformlar[p] + "\n\nPlanlanan saat (" + v.Zaman.ToString("dd.MM.yyyy HH:mm") + ") geçti. Şimdi gönderilsin mi?");
-            lock (depo.Kilit) if (v.Isler[p].Durum == Durum.Kacti) v.Isler[p] = evet ? new Is { Durum = Durum.Sirada, HemenOk = true } : new Is { Not = "Saati geçti, gönderilmedi." };
+            bool evet = Sor("\"" + Path.GetFileName(v.Dosya) + "\" — " + depo.Ad(p) + "\n\nPlanlanan saat (" + v.Zaman.ToString("dd.MM.yyyy HH:mm") + ") geçti. Şimdi gönderilsin mi?");
+            lock (depo.Kilit) if (v.Isler[p].Durum == Durum.Kacti) v.Isler[p] = evet ? new Is { Durum = Durum.Sirada, HemenOk = true, Sayfa = SayfaKimligi(p) } : new Is { Not = "Saati geçti, gönderilmedi." };
             depo.Kaydet();
             degisti = true;
             soruyor = false;
+        }
+
+        // Listedeki sütun sırası: YouTube, 1. Sayfa, 2. Sayfa, Instagram
+        static readonly int[] Sutunlar = { 0, 1, 3, 2 };
+
+        string SayfaKimligi(int p) { return p == 1 ? depo.Ayar.FbSayfaId : p == 3 ? depo.Ayar.FbSayfa2Id : ""; }
+
+        static void SayfaGeriAl(ComboBox c, string kimlik)
+        {
+            for (int i = 0; i < c.Items.Count; i++) { var s = c.Items[i] as MetaSayfa; if (s != null && s.Id == kimlik) { c.SelectedIndex = i; return; } }
+            c.SelectedIndex = c.Items.Count > 0 && "(yok)".Equals(c.Items[0]) ? 0 : -1;
         }
 
         // ================= YouTube =================
@@ -783,23 +796,51 @@ namespace Technoscope
                     txtJeton.Text = "";
                     sayfalar = l;
                     cmbSayfa.Items.Clear(); foreach (var s in l) cmbSayfa.Items.Add(s);
-                    int i = l.FindIndex(s => s.Id == a.FbSayfaId);
-                    cmbSayfa.SelectedIndex = -1;
-                    cmbSayfa.SelectedIndex = Math.Max(0, i);
+                    cmbSayfa2.Items.Clear(); cmbSayfa2.Items.Add("(yok)"); foreach (var s in l) cmbSayfa2.Items.Add(s);
+                    // Önceden seçilen Sayfaların anahtarları yenilenir
+                    var ikinci = l.FirstOrDefault(s => s.Id == a.FbSayfa2Id);
+                    int i = Math.Max(0, l.FindIndex(s => s.Id == a.FbSayfaId));
+                    if (ikinci != null && l[i] == ikinci) ikinci = null;
+                    a.FbSayfa2Id = ""; a.FbSayfa2Ad = ""; a.FbSayfa2Jeton = "";
+                    cmbSayfa.SelectedIndex = i;
+                    cmbSayfa2.SelectedIndex = ikinci == null ? 0 : cmbSayfa2.Items.IndexOf(ikinci);
+                    depo.Kaydet(); Durumlar(); SeciliyiGoster();
                 });
             }));
-            Yazi(p, "Sayfa", 12, 196);
+            Yazi(p, "1. Sayfa", 12, 196);
             cmbSayfa = new ComboBox { Location = new Point(230, 193), Size = new Size(420, 26), DropDownStyle = ComboBoxStyle.DropDownList };
             if (a.FbSayfaId != "") { cmbSayfa.Items.Add(a.FbSayfaAd); cmbSayfa.SelectedIndex = 0; }
             cmbSayfa.SelectedIndexChanged += (o, e) =>
             {
                 var s = cmbSayfa.SelectedItem as MetaSayfa;
                 if (s == null) return;
+                if (s.Id == a.FbSayfa2Id) { Uyar("Bu Sayfa zaten 2. Sayfa olarak seçili."); SayfaGeriAl(cmbSayfa, a.FbSayfaId); return; }
                 a.FbSayfaId = s.Id; a.FbSayfaAd = s.Ad; a.FbSayfaJeton = Gizle.Sakla(s.Jeton); a.IgId = s.IgId ?? ""; a.IgAd = s.IgAd ?? "";
-                depo.Kaydet(); Durumlar();
+                depo.Kaydet(); Durumlar(); SeciliyiGoster();
             };
             p.Controls.Add(cmbSayfa);
-            lblFb = Yazi(p, "", 12, 232, 900, 44);
+            Yazi(p, "2. Sayfa (isteğe bağlı)", 12, 230);
+            cmbSayfa2 = new ComboBox { Location = new Point(230, 227), Size = new Size(420, 26), DropDownStyle = ComboBoxStyle.DropDownList };
+            cmbSayfa2.Items.Add("(yok)");
+            cmbSayfa2.SelectedIndex = a.FbSayfa2Id != "" ? cmbSayfa2.Items.Add(a.FbSayfa2Ad) : 0;
+            cmbSayfa2.SelectedIndexChanged += (o, e) =>
+            {
+                var s = cmbSayfa2.SelectedItem as MetaSayfa;
+                if (s != null)
+                {
+                    if (s.Id == a.FbSayfaId) { Uyar("Bu Sayfa zaten 1. Sayfa olarak seçili."); SayfaGeriAl(cmbSayfa2, a.FbSayfa2Id); return; }
+                    a.FbSayfa2Id = s.Id; a.FbSayfa2Ad = s.Ad; a.FbSayfa2Jeton = Gizle.Sakla(s.Jeton);
+                }
+                else if (cmbSayfa2.SelectedIndex == 0)
+                {
+                    a.FbSayfa2Id = ""; a.FbSayfa2Ad = ""; a.FbSayfa2Jeton = "";
+                    lock (depo.Kilit) foreach (var v in depo.Videolar) if (v.Fb2 && !v.Kilitli) { v.Fb2 = false; Vazgec(v, 3); }
+                }
+                else return;
+                depo.Kaydet(); Durumlar(); SeciliyiGoster();
+            };
+            p.Controls.Add(cmbSayfa2);
+            lblFb = Yazi(p, "", 12, 266, 900, 24);
         }
 
         void InstagramSekmesi(Panel p)
@@ -817,7 +858,20 @@ namespace Technoscope
             if (lblYt != null) lblYt.Text = a.YtYenileme != "" ? "✓ Bağlı: " + a.YtKanal : a.YtKimlik != "" ? "JSON dosyası alındı. Şimdi \"YouTube'a bağlan\"a basın." : "Bağlı değil.";
             if (lblFb != null)
             {
-                lblFb.Text = a.FbSayfaId == "" ? "Bağlı değil." : "✓ Bağlı Sayfa: " + a.FbSayfaAd;
+                lblFb.Text = a.FbSayfaId == "" ? "Bağlı değil." : "✓ Bağlı Sayfa: " + a.FbSayfaAd + (a.FbSayfa2Id == "" ? "" : " ve " + a.FbSayfa2Ad);
+            }
+            bool iki = a.FbSayfa2Id != "";
+            if (chkFb != null) { chkFb.Text = iki ? "Facebook: " + a.FbSayfaAd : "Facebook"; chkFb2.Text = "Facebook: " + a.FbSayfa2Ad; chkFb2.Visible = iki; }
+            if (liste != null)
+            {
+                float olcek = Math.Max(1f, CurrentAutoScaleDimensions.Width / 96f);
+                var en = iki ? new[] { 150, 100, 75, 75, 75, 75 } : new[] { 190, 104, 85, 85, 0, 85 };
+                for (int i = 0; i < liste.Columns.Count; i++)
+                {
+                    liste.Columns[i].Width = (int)(en[i] * olcek);
+                    if (i >= 2) liste.Columns[i].Text = depo.Ad(Sutunlar[i - 2]);
+                }
+                foreach (ListViewItem it in liste.Items) Satir(it);
             }
             if (lblIg != null) lblIg.Text = a.IgId != "" ? "✓ Bağlı: @" + a.IgAd : a.FbSayfaId != "" ? "Seçili Sayfaya bağlı bir Instagram işletme hesabı bulunamadı." : "Bağlı değil.";
         }

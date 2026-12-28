@@ -50,7 +50,7 @@ namespace Technoscope
             else if (yol.EndsWith("/playlists")) j = "{\"items\":[{\"id\":\"PL1\",\"snippet\":{\"title\":\"Dersler\"}}]}";
             else if (yol.EndsWith("/oauth/access_token")) j = "{\"access_token\":\"uzun\"}";
             else if (yol.EndsWith("/me/accounts")) j = "{\"data\":[{\"id\":\"55\",\"name\":\"Sayfa\",\"access_token\":\"sj\",\"instagram_business_account\":{\"id\":\"77\",\"username\":\"ig\"}}]}";
-            else if (yol.EndsWith("/55/videos"))
+            else if (yol.EndsWith("/55/videos") || yol.EndsWith("/56/videos"))
             {
                 if (govde.Contains("upload_phase=start")) { Alinan = 0; j = "{\"upload_session_id\":\"o1\",\"video_id\":\"fb1\",\"start_offset\":\"0\",\"end_offset\":\"300000\"}"; }
                 else if (govde.Contains("upload_phase=finish")) j = "{\"success\":true}";
@@ -152,6 +152,16 @@ namespace Technoscope
             var eski = new Video { Dosya = dosya, Zaman = DateTime.Now.AddDays(-1), Yt = true };
             eski.Isler[0].Durum = Durum.Sirada; d.Videolar.Add(eski);
             Kontrol(!g.Tur() && eski.Isler[0].Durum == Durum.Kacti, "Saati geçen video bekletiliyor");
+
+            // İki Facebook Sayfası
+            a.FbSayfa2Id = "56"; a.FbSayfa2Jeton = Gizle.Sakla("sj2");
+            var iki = new Video { Dosya = dosya, Zaman = DateTime.Now.AddDays(2), Fb2 = true, Parmak = v.Parmak };
+            Kontrol(d.Yuklenmis(iki, 1) != null && d.Yuklenmis(iki, 3) == null, "2. Sayfanın geçmişi ayrı tutuluyor");
+            iki.Isler[3] = new Is { Durum = Durum.Sirada, Sayfa = "56" }; d.Videolar.Add(iki);
+            Kontrol(g.Tur() && iki.Isler[3].Durum == Durum.Tamam && s.Bul("POST /g/56/videos").Contains("access_token=sj2") && d.Yuklenmis(iki, 3) != null, "2. Sayfaya kendi anahtarıyla yükleniyor " + iki.Isler[3].Not);
+            var eskiListe = Path.Combine(k, "eski"); Directory.CreateDirectory(eskiListe);
+            File.WriteAllText(Path.Combine(eskiListe, "liste.json"), "[{\"Dosya\":\"a.mp4\",\"Isler\":[{},{},{}]}]");
+            Kontrol(new Depo(eskiListe).Videolar.Single().Isler.Length == 4, "v2.0 listesi okunuyor");
 
             // Eksik bilgi
             var bos = new Video { Dosya = dosya, Baslik = "x" };

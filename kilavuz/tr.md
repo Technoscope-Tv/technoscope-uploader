@@ -2,7 +2,7 @@
 
 ## Kullanım
 1. Videolar bölümünde "Video ekle" ya da "Klasör ekle".
-2. Videoyu seçin: başlık, açıklama, tarih (kutuyu işaretleyin), saat, platform ve YouTube oynatma listesi.
+2. Videoyu seçin: başlık, açıklama, tarih (kutuyu işaretleyin), saat, platform (iki Facebook Sayfası seçtiyseniz her biri ayrı kutu) ve YouTube oynatma listesi.
 3. İsterseniz "Word'den açıklama al" ve "Excel'den tarih al". Aktarmadan önce ne yazılacağı gösterilir.
 4. Videoları seçip (Ctrl ya da Shift ile birden çok) "Seçilenleri gönder".
 Yükleme sürerken başka videolarla çalışabilirsiniz.
@@ -33,8 +33,9 @@ Google günlük yükleme sayısını da sınırlar.
 2. App settings > Basic: "App ID" ve "App Secret" değerlerini programa yazın.
 3. Tools > Graph API Explorer: uygulamanızı seçin, şu izinleri ekleyin:
 pages_show_list, pages_read_engagement, pages_manage_posts, publish_video, instagram_basic, instagram_content_publish, business_management
-4. "Generate Access Token" ile izin verin, Sayfanızı ve Instagram hesabınızı işaretleyin. Jetonu programa yapıştırın.
-5. "Facebook'a bağlan", sonra Sayfanızı seçin.
+4. "Generate Access Token" ile izin verin, Sayfalarınızı (iki Sayfanız varsa ikisini de) ve Instagram hesabınızı işaretleyin. Jetonu programa yapıştırın.
+5. "Facebook'a bağlan". Sonra "1. Sayfa"yı seçin; ikinci dildeki Sayfanız varsa "2. Sayfa"da onu seçin. İki Sayfayı aynı Facebook hesabı yönetiyorsa bir kez bağlanmak yeter.
+Instagram, 1. Sayfaya bağlı hesaba gönderilir.
 Bir kez bağlanmanız yeter. Şifrenizi değiştirirseniz ya da uygulamanın iznini kaldırırsanız 3-5. adımları tekrarlayın.
 Uygulama "Development" durumundayken gönderiler yalnız size görünebilir; herkese açık olması için uygulamayı "Live" yapın, Meta ek onay isteyebilir.
 

@@ -335,12 +335,12 @@ namespace Technoscope
             return l;
         }
 
-        public static string FacebookGonder(Ayar a, string dosya, string baslik, string aciklama, DateTime? planla, Action<int> yuzde)
+        public static string FacebookGonder(Ayar a, string sayfaId, string sayfaJeton, string dosya, string baslik, string aciklama, DateTime? planla, Action<int> yuzde)
         {
-            if (string.IsNullOrEmpty(a.FbSayfaId)) throw new Exception("Facebook bağlı değil (Facebook bölümünden bağlanın).");
+            if (string.IsNullOrEmpty(sayfaId)) throw new Exception("Facebook bağlı değil (Facebook bölümünden bağlanın).");
             long boy = new FileInfo(dosya).Length;
             // Bütün adımlar Sayfa anahtarıyla: bu anahtarın bitiş tarihi yok
-            string jeton = Gizle.Ac(a.FbSayfaJeton), adres = Api + "/" + a.FbSayfaId + "/videos";
+            string jeton = Gizle.Ac(sayfaJeton), adres = Api + "/" + sayfaId + "/videos";
             var v = Http.Gonder("POST", adres, null, Http.FormTuru, Http.Form("upload_phase", "start", "file_size", boy.ToString(), "access_token", jeton)).Kontrol().Veri;
             string oturum = Json.Yazi(v, "upload_session_id"), id = Json.Yazi(v, "video_id");
             long bas = long.Parse(Json.Yazi(v, "start_offset")), son = long.Parse(Json.Yazi(v, "end_offset"));
