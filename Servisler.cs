@@ -58,7 +58,7 @@ namespace Technoscope
     {
         // govde: dosyadan "bas" konumundan "uzunluk" bayt, ya da hazır metin
         public static Cevap Gonder(string metot, string adres, Dictionary<string, string> baslik = null, string tur = null, string metin = null,
-            string dosya = null, long bas = 0, long uzunluk = 0, Action<long> ilerleme = null)
+            string dosya = null, long bas = 0, long uzunluk = 0, Action<long> ilerleme = null, byte[] ham = null)
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
             ServicePointManager.Expect100Continue = false;
@@ -66,7 +66,7 @@ namespace Technoscope
             r.Method = metot;
             r.UserAgent = "Technoscope-Tools";
             r.AllowAutoRedirect = false;
-            r.Timeout = dosya != null ? Timeout.Infinite : 60000;
+            r.Timeout = dosya != null || ham != null ? Timeout.Infinite : 60000;
             r.ReadWriteTimeout = 120000;
             if (baslik != null) foreach (var b in baslik) r.Headers[b.Key] = b.Value;
             if (tur != null) r.ContentType = tur;
@@ -93,7 +93,7 @@ namespace Technoscope
                 }
                 else if (metot != "GET")
                 {
-                    var b = Encoding.UTF8.GetBytes(metin ?? "");
+                    var b = ham ?? Encoding.UTF8.GetBytes(metin ?? "");
                     r.ContentLength = b.Length;
                     using (var s = r.GetRequestStream()) s.Write(b, 0, b.Length);
                 }
@@ -339,37 +339,61 @@ namespace Technoscope
         {
             if (string.IsNullOrEmpty(a.FbSayfaId)) throw new Exception("Facebook bağlı değil (Facebook bölümünden bağlanın).");
             long boy = new FileInfo(dosya).Length;
-            string kullanici = Gizle.Ac(a.FbJeton);
-            var v = Http.Gonder("POST", Api + "/" + a.FbAppId + "/uploads", null, Http.FormTuru,
-                Http.Form("file_name", "video" + Path.GetExtension(dosya).ToLowerInvariant(), "file_length", boy.ToString(), "file_type", "video/mp4", "access_token", kullanici)).Kontrol().Veri;
-            var oturum = Json.Yazi(v, "id");
-            string h = null; long konum = 0;
-            for (int deneme = 1; h == null; deneme++)
+            // Bütün adımlar Sayfa anahtarıyla: bu anahtarın bitiş tarihi yok
+            string jeton = Gizle.Ac(a.FbSayfaJeton), adres = Api + "/" + a.FbSayfaId + "/videos";
+            var v = Http.Gonder("POST", adres, null, Http.FormTuru, Http.Form("upload_phase", "start", "file_size", boy.ToString(), "access_token", jeton)).Kontrol().Veri;
+            string oturum = Json.Yazi(v, "upload_session_id"), id = Json.Yazi(v, "video_id");
+            long bas = long.Parse(Json.Yazi(v, "start_offset")), son = long.Parse(Json.Yazi(v, "end_offset"));
+            // Facebook hangi parçayı isterse onu gönderir
+            for (int deneme = 0; bas < son; )
             {
                 try
                 {
-                    var b = Oauth(kullanici); b["file_offset"] = konum.ToString();
-                    var c = Http.Gonder("POST", Api + "/" + oturum, b, "application/octet-stream", null, dosya, konum, boy - konum, x => yuzde((int)(x * 99 / boy)));
+                    var c = ParcaGonder(adres, jeton, oturum, dosya, bas, (int)(son - bas));
                     if (c.Kod >= 500) throw new IOException(c.Hata);
-                    h = Json.Yazi(c.Kontrol().Veri, "h");
-                    if (h == null) throw new Exception(c.Hata);
+                    var d = c.Kontrol().Veri;
+                    long yeni = long.Parse(Json.Yazi(d, "start_offset"));
+                    son = long.Parse(Json.Yazi(d, "end_offset"));
+                    if (yeni > bas) deneme = 0; else if (++deneme > 5) throw new Exception("Yükleme ilerlemiyor.");
+                    bas = yeni;
+                    yuzde((int)(bas * 99 / boy));
                 }
                 catch (IOException)
                 {
-                    if (deneme > 5) throw;
+                    if (++deneme > 5) throw;
                     Thread.Sleep(Bekleme * deneme);
-                    try { long.TryParse(Json.Yazi(Http.Gonder("GET", Api + "/" + oturum, Oauth(kullanici)).Veri, "file_offset"), out konum); } catch (IOException) { }
                 }
             }
-            var form = Http.Form("access_token", Gizle.Ac(a.FbSayfaJeton), "title", baslik, "description", aciklama, "fbuploader_video_file_chunk", h,
+            var form = Http.Form("upload_phase", "finish", "upload_session_id", oturum, "access_token", jeton, "title", baslik, "description", aciklama,
                 "published", planla == null ? null : "false",
                 "scheduled_publish_time", planla == null ? null : ((long)(planla.Value.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds).ToString());
             Cevap y;
-            try { y = Http.Gonder("POST", Api + "/" + a.FbSayfaId + "/videos", null, Http.FormTuru, form); }
+            try { y = Http.Gonder("POST", adres, null, Http.FormTuru, form); }
             catch (IOException ex) { throw new BelirsizHata("Facebook'un cevabı alınamadı. Video Sayfada oluşmuş olabilir; kontrol edin. " + ex.Message); }
-            var id = Json.Yazi(y.Kontrol().Veri, "id");
+            y.Kontrol();
             yuzde(100);
             return id;
+        }
+
+        static Cevap ParcaGonder(string adres, string jeton, string oturum, string dosya, long bas, int uzunluk)
+        {
+            string sinir = "----Technoscope" + Guid.NewGuid().ToString("N");
+            var ms = new MemoryStream();
+            Action<string> yaz = t => { var b = Encoding.UTF8.GetBytes(t); ms.Write(b, 0, b.Length); };
+            string[] alanlar = { "access_token", jeton, "upload_phase", "transfer", "upload_session_id", oturum, "start_offset", bas.ToString() };
+            for (int i = 0; i < alanlar.Length; i += 2)
+                yaz("--" + sinir + "\r\nContent-Disposition: form-data; name=\"" + alanlar[i] + "\"\r\n\r\n" + alanlar[i + 1] + "\r\n");
+            yaz("--" + sinir + "\r\nContent-Disposition: form-data; name=\"video_file_chunk\"; filename=\"parca\"\r\nContent-Type: application/octet-stream\r\n\r\n");
+            var veri = new byte[uzunluk];
+            using (var f = File.OpenRead(dosya))
+            {
+                f.Position = bas;
+                for (int okunan = 0, n; okunan < uzunluk; okunan += n)
+                    if ((n = f.Read(veri, okunan, uzunluk - okunan)) <= 0) throw new Exception("Dosya okunamadı.");
+            }
+            ms.Write(veri, 0, veri.Length);
+            yaz("\r\n--" + sinir + "--\r\n");
+            return Http.Gonder("POST", adres, null, "multipart/form-data; boundary=" + sinir, ham: ms.ToArray());
         }
 
         public static string InstagramGonder(Ayar a, string dosya, string yazi, Action<int> yuzde, Func<bool> iptal)

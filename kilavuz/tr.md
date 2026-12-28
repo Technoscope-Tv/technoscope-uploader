@@ -35,7 +35,7 @@ Google günlük yükleme sayısını da sınırlar.
 pages_show_list, pages_read_engagement, pages_manage_posts, publish_video, instagram_basic, instagram_content_publish, business_management
 4. "Generate Access Token" ile izin verin, Sayfanızı ve Instagram hesabınızı işaretleyin. Jetonu programa yapıştırın.
 5. "Facebook'a bağlan", sonra Sayfanızı seçin.
-Bağlantı yaklaşık 60 gün geçerlidir; sonra 3-5. adımları tekrarlayın.
+Bir kez bağlanmanız yeter. Şifrenizi değiştirirseniz ya da uygulamanın iznini kaldırırsanız 3-5. adımları tekrarlayın.
 Uygulama "Development" durumundayken gönderiler yalnız size görünebilir; herkese açık olması için uygulamayı "Live" yapın, Meta ek onay isteyebilir.
 
 ## Aynı video iki kez yüklenmez

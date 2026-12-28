@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("YouTube, Facebook ve Instagram video yükleyici")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyFileVersion("2.0.0.0")]
 
 namespace Technoscope
 {
@@ -817,8 +817,7 @@ namespace Technoscope
             if (lblYt != null) lblYt.Text = a.YtYenileme != "" ? "✓ Bağlı: " + a.YtKanal : a.YtKimlik != "" ? "JSON dosyası alındı. Şimdi \"YouTube'a bağlan\"a basın." : "Bağlı değil.";
             if (lblFb != null)
             {
-                int gun = 60 - (int)(DateTime.Now - a.FbTarih).TotalDays;
-                lblFb.Text = a.FbSayfaId == "" ? "Bağlı değil." : "✓ Bağlı Sayfa: " + a.FbSayfaAd + (gun > 0 ? "\nBağlantı yaklaşık " + gun + " gün daha geçerli; sonra yeni jetonla tekrar bağlanın." : "\nBağlantının süresi dolmuş olabilir; yeni jetonla tekrar bağlanın.");
+                lblFb.Text = a.FbSayfaId == "" ? "Bağlı değil." : "✓ Bağlı Sayfa: " + a.FbSayfaAd;
             }
             if (lblIg != null) lblIg.Text = a.IgId != "" ? "✓ Bağlı: @" + a.IgAd : a.FbSayfaId != "" ? "Seçili Sayfaya bağlı bir Instagram işletme hesabı bulunamadı." : "Bağlı değil.";
         }

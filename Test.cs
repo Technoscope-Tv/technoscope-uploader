@@ -50,9 +50,19 @@ namespace Technoscope
             else if (yol.EndsWith("/playlists")) j = "{\"items\":[{\"id\":\"PL1\",\"snippet\":{\"title\":\"Dersler\"}}]}";
             else if (yol.EndsWith("/oauth/access_token")) j = "{\"access_token\":\"uzun\"}";
             else if (yol.EndsWith("/me/accounts")) j = "{\"data\":[{\"id\":\"55\",\"name\":\"Sayfa\",\"access_token\":\"sj\",\"instagram_business_account\":{\"id\":\"77\",\"username\":\"ig\"}}]}";
-            else if (yol.EndsWith("/uploads")) j = "{\"id\":\"upload:abc\"}";
-            else if (yol.Contains("upload:")) { Alinan = ms.Length; j = "{\"h\":\"HANDLE\"}"; }
-            else if (yol.EndsWith("/55/videos")) j = "{\"id\":\"fb1\"}";
+            else if (yol.EndsWith("/55/videos"))
+            {
+                if (govde.Contains("upload_phase=start")) { Alinan = 0; j = "{\"upload_session_id\":\"o1\",\"video_id\":\"fb1\",\"start_offset\":\"0\",\"end_offset\":\"300000\"}"; }
+                else if (govde.Contains("upload_phase=finish")) j = "{\"success\":true}";
+                else
+                {
+                    var m = Encoding.GetEncoding(28591).GetString(ms.ToArray());
+                    int i = m.IndexOf("application/octet-stream\r\n\r\n") + 28, son = m.LastIndexOf("\r\n------Technoscope");
+                    Alinan += son - i;
+                    long boy = 700000, uc = Math.Min(boy, Alinan + 300000);
+                    j = "{\"start_offset\":\"" + Alinan + "\",\"end_offset\":\"" + uc + "\"}";
+                }
+            }
             else if (yol.EndsWith("/77/media")) j = "{\"id\":\"kap1\"}";
             else if (yol.StartsWith("/rupload/")) { Alinan = ms.Length; j = "{\"success\":true}"; }
             else if (yol.EndsWith("/kap1")) j = "{\"status_code\":\"FINISHED\"}";
@@ -133,8 +143,8 @@ namespace Technoscope
             Kontrol(s.Bul("POST /yt/playlistItems").Contains("PL1"), "Oynatma listesine ekleniyor");
             s.Alinan = 0;
             Kontrol(g.Tur() && v.Isler[1].Durum == Durum.Tamam && s.Alinan == icerik.Length, "Facebook yüklemesi " + v.Isler[1].Not);
-            var fb = s.Bul("POST /g/55/videos");
-            Kontrol(fb.Contains("published=false") && fb.Contains("scheduled_publish_time=") && fb.Contains("fbuploader_video_file_chunk=HANDLE"), "Facebook'ta planlanıyor");
+            string fb; lock (s.Istekler) fb = s.Istekler.First(x => x.Contains("upload_phase=finish"));
+            Kontrol(fb.Contains("published=false") && fb.Contains("scheduled_publish_time=") && fb.Contains("access_token=sj") && v.Isler[1].VideoId == "fb1", "Facebook'ta planlanıyor");
             Kontrol(!g.Tur() && v.Isler[2].Durum == Durum.Sirada, "Instagram saatini bekliyor");
             v.Zaman = DateTime.Now.AddSeconds(-5); s.Alinan = 0;
             Kontrol(g.Tur() && v.Isler[2].Durum == Durum.Tamam && s.Alinan == icerik.Length && s.Bul("POST /g/77/media_publish").Contains("kap1"), "Instagram saati gelince yayınlıyor " + v.Isler[2].Not);
