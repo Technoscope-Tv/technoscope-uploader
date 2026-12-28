@@ -163,7 +163,6 @@ namespace Technoscope
         static Color Koyu { get { return Tema.Baslik; } }
         static readonly Color AcikMavi = Color.FromArgb(150, 200, 255);
         static Color Metin { get { return Tema.Metin; } }
-        static readonly Color Gri = Color.FromArgb(60, 70, 85);
 
         readonly Depo depo; readonly Gonderici gonderici;
         Button[] sekmeDugme; Panel[] sekme;
@@ -185,7 +184,9 @@ namespace Technoscope
             yukleniyor = true;
             Text = Baslik;
             Font = new Font("Segoe UI", 9.5f);
-            AutoScaleMode = AutoScaleMode.None;
+            SuspendLayout();   // yüksek DPI'da her şey birlikte büyüsün
+            AutoScaleDimensions = new SizeF(96f, 96f);
+            AutoScaleMode = AutoScaleMode.Dpi;
             ClientSize = new Size(960, 700);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
@@ -261,6 +262,10 @@ namespace Technoscope
             ListeyiDoldur();
             SeciliyiGoster();
             yukleniyor = false;
+            ResumeLayout(false);
+            PerformLayout();
+            float olcek = CurrentAutoScaleDimensions.Width / 96f;
+            if (olcek > 1.01f) foreach (ColumnHeader c in liste.Columns) c.Width = (int)(c.Width * olcek);
 
             degistiOlay = () => degisti = true;
             bittiOlay = (v, p) =>
