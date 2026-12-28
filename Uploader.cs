@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("YouTube, Facebook ve Instagram video yükleyici")]
-[assembly: AssemblyVersion("3.0.0.0")]
-[assembly: AssemblyFileVersion("3.0.0.0")]
+[assembly: AssemblyVersion("4.0.0.0")]
+[assembly: AssemblyFileVersion("4.0.0.0")]
 
 namespace Technoscope
 {
@@ -532,8 +532,24 @@ namespace Technoscope
                 try
                 {
                     string yontem;
-                    var l = excel ? Dosyalar.Excel(d.FileName, videolar, out yontem) : Dosyalar.Word(d.FileName, videolar, out yontem);
-                    if (l.Count == 0) { Uyar("Dosyada bu videolarla eşleşen bilgi bulunamadı.\n\nHer video için dosyada video dosyasının adı geçerse kesin eşleşir."); return; }
+                    List<Eslesme> l;
+                    if (excel)
+                    {
+                        int sayfa = SayfaSor(Dosyalar.ExcelSayfalari(d.FileName));
+                        if (sayfa < 0) return;
+                        l = Dosyalar.Excel(d.FileName, videolar, out yontem, sayfa);
+                    }
+                    else
+                    {
+                        l = Dosyalar.WordTablosu(d.FileName, videolar, out yontem);
+                        if (l.Count == 0)
+                        {
+                            l = BaslikSec(Dosyalar.WordSatirlari(d.FileName), videolar);
+                            if (l == null) return;
+                            yontem = "seçtiğiniz başlıklar sırayla videolara";
+                        }
+                    }
+                    if (l.Count == 0) { Uyar("Dosyada bu videolar için bilgi bulunamadı."); return; }
                     if (!Onayla(l, yontem)) return;
                     lock (depo.Kilit) foreach (var e in l) Uygula(e);
                     depo.Kaydet();
@@ -554,6 +570,64 @@ namespace Technoscope
             else if (e.Saat != null) v.Zaman = v.Zaman.Date + e.Saat.Value;
         }
 
+        // Excel'de birden çok sayfa varsa hangisi (−1: vazgeçildi)
+        int SayfaSor(List<string> adlar)
+        {
+            if (adlar.Count < 2) return 0;
+            int secim = -1;
+            using (var f = new Form { Text = "Excel sayfası", Font = Font, ClientSize = new Size(360, 60 + adlar.Count * 40), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, StartPosition = FormStartPosition.CenterParent, Icon = Icon })
+            {
+                Yazi(f, "Hangi sayfadan alınsın?", 20, 16);
+                for (int i = 0; i < adlar.Count; i++)
+                {
+                    int no = i;
+                    var b = Dugme(adlar[i], 20, 46 + i * 40, 320, () => { secim = no; f.Close(); });
+                    f.Controls.Add(b);
+                }
+                Tema.Uygula(f);
+                f.ShowDialog(this);
+            }
+            return secim;
+        }
+
+        // Word satırları listelenir; ilk başlığa tıklanınca devamındakiler işaretlenir
+        List<Eslesme> BaslikSec(List<WordSatiri> satirlar, List<Video> videolar)
+        {
+            using (var f = new Form { Text = "Başlıkları seçin", Font = Font, ClientSize = new Size(760, 560), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, StartPosition = FormStartPosition.CenterParent, Icon = Icon })
+            {
+                Yazi(f, "İLK başlık satırına tıklayın; devamındaki başlıklar kendiliğinden işaretlenir. Yanlış olanın işaretini kaldırın.", 12, 10);
+                var kutu = new CheckedListBox { Location = new Point(12, 36), Size = new Size(736, 470), CheckOnClick = true, HorizontalScrollbar = true, IntegralHeight = false, BackColor = Tema.Giris, ForeColor = Metin };
+                foreach (var s in satirlar) { var y = s.Yazi.Replace("\n", " "); kutu.Items.Add(y.Length > 130 ? y.Substring(0, 130) + "…" : y); }
+                var sayac = Yazi(f, "", 12, 524);
+                bool otomatik = false;
+                Action say = () => sayac.Text = kutu.CheckedIndices.Count + " başlık seçildi · " + videolar.Count + " video";
+                kutu.ItemCheck += (o, e) =>
+                {
+                    if (otomatik) return;
+                    bool ilk = e.NewValue == CheckState.Checked && kutu.CheckedIndices.Count == 0;
+                    int no = e.Index;
+                    kutu.BeginInvoke((Action)(() =>
+                    {
+                        if (ilk) { otomatik = true; foreach (var i in Dosyalar.Basliklar(satirlar, no)) kutu.SetItemChecked(i, true); otomatik = false; }
+                        say();
+                    }));
+                };
+                say();
+                var devam = Dugme("Devam", 520, 518, 110, () => { });
+                devam.DialogResult = DialogResult.OK;
+                var vazgec = Dugme("Vazgeç", 638, 518, 110, () => { });
+                vazgec.DialogResult = DialogResult.Cancel;
+                var temizle = Dugme("Temizle", 402, 518, 110, () => { otomatik = true; foreach (int i in kutu.CheckedIndices.Cast<int>().ToList()) kutu.SetItemChecked(i, false); otomatik = false; say(); });
+                f.Controls.AddRange(new Control[] { kutu, temizle, devam, vazgec });
+                f.CancelButton = vazgec;
+                Tema.Uygula(f);
+                if (f.ShowDialog(this) != DialogResult.OK) return null;
+                var secili = kutu.CheckedIndices.Cast<int>().ToList();
+                if (secili.Count == 0) { Uyar("Hiç başlık seçmediniz."); return null; }
+                return Dosyalar.Bolumle(satirlar, secili, videolar);
+            }
+        }
+
         // Aktarmadan önce ne yazılacağını gösterir
         bool Onayla(List<Eslesme> l, string yontem)
         {
@@ -562,6 +636,7 @@ namespace Technoscope
             {
                 sb.AppendLine("● " + Path.GetFileName(e.Video.Dosya));
                 if (e.Baslik != null) sb.AppendLine("   Başlık: " + e.Baslik);
+                if (e.Not != null) sb.AppendLine("   (" + e.Not + ")");
                 if (e.Tarih != null) sb.AppendLine("   Tarih: " + e.Tarih.Value.ToString("dd.MM.yyyy"));
                 if (e.Saat != null) sb.AppendLine("   Saat: " + e.Saat.Value.ToString(@"hh\:mm"));
                 if (e.Aciklama != null) sb.AppendLine("   Açıklama: " + e.Aciklama.Replace("\n", "\r\n      "));
@@ -869,7 +944,7 @@ namespace Technoscope
                 for (int i = 0; i < liste.Columns.Count; i++)
                 {
                     liste.Columns[i].Width = (int)(en[i] * olcek);
-                    if (i >= 2) liste.Columns[i].Text = depo.Ad(Sutunlar[i - 2]);
+                    if (i >= 2) { int p = Sutunlar[i - 2]; liste.Columns[i].Text = iki && p == 1 ? "FB 1" : iki && p == 3 ? "FB 2" : depo.Ad(p); }
                 }
                 foreach (ListViewItem it in liste.Items) Satir(it);
             }

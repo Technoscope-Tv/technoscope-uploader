@@ -3,7 +3,7 @@
 ## Kullanım
 1. Videolar bölümünde "Video ekle" ya da "Klasör ekle".
 2. Videoyu seçin: başlık, açıklama, tarih (kutuyu işaretleyin), saat, platform (iki Facebook Sayfası seçtiyseniz her biri ayrı kutu) ve YouTube oynatma listesi.
-3. İsterseniz "Word'den açıklama al" ve "Excel'den tarih al". Aktarmadan önce ne yazılacağı gösterilir.
+3. İsterseniz "Word'den açıklama al" ve "Excel'den tarih al" (aşağıda). Aktarmadan önce ne yazılacağı gösterilir.
 4. Videoları seçip (Ctrl ya da Shift ile birden çok) "Seçilenleri gönder".
 Yükleme sürerken başka videolarla çalışabilirsiniz.
 
@@ -14,9 +14,9 @@ Yükleme sürerken başka videolarla çalışabilirsiniz.
 - Saati geçmiş video, size sorulmadan gönderilmez.
 
 ## Word ve Excel düzeni
-En kesin yol, dosyada video dosyasının adını yazmaktır.
-- Word: bir satıra video adı, altına açıklaması. İsterseniz "Başlık: ..." satırı. Tablo da olur.
-- Excel: sütun başlıkları Dosya, Tarih, Saat, Başlık, Açıklama (hepsi şart değil).
+- Word: satırlar listelenir. İLK başlık satırına tıklayın; devamındaki başlıklar işaretlenir ve sırayla videolara verilir. Başlığın altındaki metin açıklama olur. Videoların listede doğru sırada olduğunu önizlemede kontrol edin.
+- Excel: birden çok sayfa varsa hangisinden alınacağı sorulur. Sütun başlıkları Tarih ve Saat (istersen Dosya, Başlık, Açıklama).
+- Saat sütununun başlığı "Türkiye Saati" ise saatler bilgisayarınızın saatine çevrilir (ör. 19:00 kışın 17:00, yazın 18:00).
 
 ## YouTube bağlantısı (Google JSON)
 1. console.cloud.google.com adresinde bir proje açın.

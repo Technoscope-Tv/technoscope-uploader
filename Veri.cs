@@ -250,7 +250,8 @@ namespace Technoscope
     }
 
     // ================= Word ve Excel =================
-    public class Eslesme { public Video Video; public string Baslik, Aciklama; public DateTime? Tarih; public TimeSpan? Saat; }
+    public class Eslesme { public Video Video; public string Baslik, Aciklama, Not; public DateTime? Tarih; public TimeSpan? Saat; }
+    public class WordSatiri { public string Yazi, Stil, Liste; }
 
     public static class Dosyalar
     {
@@ -314,68 +315,69 @@ namespace Technoscope
             return sb.ToString();
         }
 
-        // Word: tablo varsa satırlar, yoksa "video adı / başlık satırı + altındaki metin"; adlar tutmuyorsa sırayla
-        public static List<Eslesme> Word(string dosya, List<Video> videolar, out string yontem)
+        // Word'de tablo varsa satırlardan okunur; yoksa boş liste döner ve kullanıcı başlık satırını seçer
+        public static List<Eslesme> WordTablosu(string dosya, List<Video> videolar, out string yontem)
+        {
+            var satirlar = new List<string[]>();
+            foreach (var tbl in Alt(WordGovdesi(dosya), "tbl"))
+                foreach (var tr in Alt(tbl, "tr"))
+                    satirlar.Add(Alt(tr, "tc").Select(tc => string.Join("\n", Tum(tc, "p").Select(Paragraf)).Trim()).ToArray());
+            yontem = "";
+            if (satirlar.Count < 2) return new List<Eslesme>();
+            var t = Tablo(satirlar, videolar, false, out yontem);
+            yontem = "Word tablosu: " + yontem;
+            return t;
+        }
+
+        static XmlElement WordGovdesi(string dosya)
         {
             XmlDocument x;
             using (var z = Ac(dosya)) x = Xml(z, "word/document.xml");
             if (x == null) throw new Exception("Bu dosya bir Word (.docx) dosyası değil.");
-            var govde = Tum(x.DocumentElement, "body").First();
+            return Tum(x.DocumentElement, "body").First();
+        }
 
-            var satirlar = new List<string[]>();
-            foreach (var tbl in Alt(govde, "tbl"))
-                foreach (var tr in Alt(tbl, "tr"))
-                    satirlar.Add(Alt(tr, "tc").Select(tc => string.Join("\n", Tum(tc, "p").Select(Paragraf)).Trim()).ToArray());
-            if (satirlar.Count > 1)
-            {
-                var t = Tablo(satirlar, videolar, false, out yontem);
-                if (t.Count > 0) { yontem = "Word tablosu: " + yontem; return t; }
-            }
+        static string Ozellik(XmlElement p, string ad) { return Tum(p, ad).Select(s => s.GetAttribute("val", s.NamespaceURI)).FirstOrDefault() ?? ""; }
 
-            var paragraflar = Alt(govde, "p").Select(p => new
-            {
-                Yazi = Paragraf(p).Trim(),
-                Stil = Tum(p, "pStyle").Select(s => s.GetAttribute("val", s.NamespaceURI)).FirstOrDefault() ?? ""
-            }).ToList();
+        // Word'ün dolu satırları
+        public static List<WordSatiri> WordSatirlari(string dosya)
+        {
+            var l = new List<WordSatiri>();
+            foreach (var p in Alt(WordGovdesi(dosya), "p"))
+                l.Add(new WordSatiri { Yazi = Paragraf(p).Trim(), Stil = Ozellik(p, "pStyle"), Liste = Ozellik(p, "numId") == "" || Ozellik(p, "numId") == "0" ? "" : Ozellik(p, "numId") + "." + Ozellik(p, "ilvl") });
+            return l.Where(s => s.Yazi != "").ToList();
+        }
 
-            // 1) Video adıyla
-            var bloklar = new List<KeyValuePair<Video, List<string>>>();
-            List<string> blok = null;
-            foreach (var p in paragraflar)
-            {
-                var v = AdiOlan(p.Yazi, videolar);
-                if (v != null) { blok = new List<string>(); bloklar.Add(new KeyValuePair<Video, List<string>>(v, blok)); }
-                else if (blok != null) blok.Add(p.Yazi);
-            }
-            if (bloklar.Count > 0)
-            {
-                yontem = "video adlarına göre";
-                return bloklar.Select(b => Blok(b.Key, b.Value)).ToList();
-            }
+        const string Numara = @"^\s*((video|bölüm|teil)\s*\d+\s*[:\.\)\-–]?|\d+\s*[\.\)\-])\s*";
+        static bool Numarali(WordSatiri s) { return Regex.IsMatch(s.Yazi, Numara, RegexOptions.IgnoreCase) && s.Yazi.Length <= 200; }
 
-            // 2) Sırayla: Word başlık stilleri, "1." / "Video 1" satırları ya da boş satırla ayrılmış bloklar
-            Func<string, string, bool> baslikMi = (yazi, stil) =>
-                Regex.IsMatch(stil, "^(Heading|Balk|Konu|Title)", RegexOptions.IgnoreCase) && yazi != "" || Regex.IsMatch(yazi, @"^(video\s*\d+|\d+\s*[\.\)\-])", RegexOptions.IgnoreCase);
-            var parcalar = new List<List<string>>();
-            bool isaretli = paragraflar.Count(p => baslikMi(p.Yazi, p.Stil)) > 0;
-            blok = null;
-            foreach (var p in paragraflar)
+        // Seçilen ilk başlığa benzeyen sonraki satırlar (numaralı ya da aynı biçimli)
+        public static List<int> Basliklar(List<WordSatiri> l, int ilk)
+        {
+            var sonuc = new List<int> { ilk };
+            var b = l[ilk];
+            bool numarali = b.Liste != "" || Numarali(b);
+            for (int i = ilk + 1; i < l.Count; i++)
             {
-                if (isaretli)
-                {
-                    if (baslikMi(p.Yazi, p.Stil))
-                    {
-                        blok = new List<string>(); parcalar.Add(blok);
-                        var ilk = Regex.Replace(p.Yazi, @"^(video\s*\d+|\d+\s*[\.\)\-])\s*[:\-]?\s*", "", RegexOptions.IgnoreCase);
-                        if (ilk != "") blok.Add("Başlık: " + ilk);
-                    }
-                    else if (blok != null) blok.Add(p.Yazi);
-                }
-                else if (p.Yazi == "") blok = null;
-                else { if (blok == null) { blok = new List<string>(); parcalar.Add(blok); } blok.Add(p.Yazi); }
+                var s = l[i];
+                if (numarali ? Numarali(s) || b.Liste != "" && s.Liste == b.Liste : b.Stil != "" && s.Stil == b.Stil && s.Yazi.Length <= 200) sonuc.Add(i);
             }
-            yontem = "SIRAYLA (dosyada video adı yok; 1. bölüm 1. videoya) — kontrol edin";
-            return parcalar.Where(b => b.Any(s => s != "")).Zip(videolar, (b, v) => Blok(v, b)).ToList();
+            return sonuc;
+        }
+
+        // İşaretli her başlık sıradaki videoya; altındaki satırlar açıklama
+        public static List<Eslesme> Bolumle(List<WordSatiri> l, IList<int> basliklar, List<Video> videolar)
+        {
+            var sira = basliklar.OrderBy(i => i).ToList();
+            var sonuc = new List<Eslesme>();
+            for (int n = 0; n < sira.Count && n < videolar.Count; n++)
+            {
+                int son = n + 1 < sira.Count ? sira[n + 1] : l.Count;
+                var e = Blok(videolar[n], l.Skip(sira[n] + 1).Take(son - sira[n] - 1).Select(s => s.Yazi).ToList());
+                if (e.Baslik == null) e.Baslik = Regex.Replace(l[sira[n]].Yazi.Replace("\n", " "), Numara, "", RegexOptions.IgnoreCase).Trim();
+                sonuc.Add(e);
+            }
+            return sonuc;
         }
 
         static Eslesme Blok(Video v, List<string> satirlar)
@@ -394,7 +396,7 @@ namespace Technoscope
         }
 
         // İlk sayfanın hücreleri; tarih ya da saat biçimli sayılar "#T<sayı>" olarak işaretlenir
-        public static List<string[]> ExcelSatirlari(string dosya)
+        public static List<string[]> ExcelSatirlari(string dosya, int sayfaNo = 0)
         {
             using (var z = Ac(dosya))
             {
@@ -414,12 +416,12 @@ namespace Technoscope
                             tarihStil.Add(n >= 14 && n <= 22 || n >= 45 && n <= 47 || ozel.TryGetValue(id, out kod) && Regex.IsMatch(kod, "[dyhs]|m{1,4}[-/ .]", RegexOptions.IgnoreCase));
                         }
                 }
-                // Çalışma kitabındaki ilk sayfa
-                string sayfa = "xl/worksheets/sheet1.xml";
+                // Seçilen sayfa
+                string sayfa = "xl/worksheets/sheet" + (sayfaNo + 1) + ".xml";
                 var wb = Xml(z, "xl/workbook.xml"); var rel = Xml(z, "xl/_rels/workbook.xml.rels");
                 if (wb != null && rel != null)
                 {
-                    var s1 = Tum(wb.DocumentElement, "sheet").FirstOrDefault();
+                    var s1 = Tum(wb.DocumentElement, "sheet").ElementAtOrDefault(sayfaNo);
                     if (s1 != null)
                     {
                         var rid = s1.GetAttribute("id", "http://schemas.openxmlformats.org/officeDocument/2006/relationships");
@@ -451,10 +453,33 @@ namespace Technoscope
             }
         }
 
-        public static List<Eslesme> Excel(string dosya, List<Video> videolar, out string yontem)
+        public static List<string> ExcelSayfalari(string dosya)
         {
-            var t = Tablo(ExcelSatirlari(dosya), videolar, true, out yontem);
+            using (var z = Ac(dosya))
+            {
+                var wb = Xml(z, "xl/workbook.xml");
+                return wb == null ? new List<string>() : Tum(wb.DocumentElement, "sheet").Select(s => s.GetAttribute("name")).ToList();
+            }
+        }
+
+        // Türkiye yaz saati uygulamıyor (hep UTC+3); bilgisayarın saatine çevrilir
+        public static DateTime TurkiyeSaati(DateTime t) { return DateTime.SpecifyKind(t.AddHours(-3), DateTimeKind.Utc).ToLocalTime(); }
+
+        public static List<Eslesme> Excel(string dosya, List<Video> videolar, out string yontem, int sayfaNo = 0)
+        {
+            var satirlar = ExcelSatirlari(dosya, sayfaNo);
+            var t = Tablo(satirlar, videolar, true, out yontem);
             yontem = "Excel: " + yontem;
+            // Saat sütununun başlığında "Türkiye" yazıyorsa saatler Türkiye saatidir
+            if (satirlar.Take(5).Any(r => r.Any(h => Sade(h).Contains("turkiye") && Sade(h).Contains("saat"))))
+                foreach (var e in t)
+                    if (e.Tarih != null && e.Saat != null)
+                    {
+                        var tr = e.Tarih.Value + e.Saat.Value;
+                        var yerel = TurkiyeSaati(tr);
+                        e.Not = "Türkiye saati " + tr.ToString("dd.MM.yyyy HH:mm") + "; aşağıda bilgisayarınızın saati";
+                        e.Tarih = yerel.Date; e.Saat = yerel.TimeOfDay;
+                    }
             return t;
         }
 

@@ -184,14 +184,13 @@ namespace Technoscope
             Func<string, string> p = t => "<w:p><w:r><w:t>" + t + "</w:t></w:r></w:p>";
             Func<string, string> docx = g => "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>" + g + "</w:body></w:document>";
             var yol = Path.Combine(k, "a.docx");
-            Zip(yol, "word/document.xml", docx(p("Bölüm 1.mp4") + p("Başlık: İlk ders") + p("Açıklama: Birinci.") + p("İkinci satır.") + p("Bölüm 2") + p("Diğer metin.")));
+            Func<string, string> n = t => "<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"3\"/></w:numPr></w:pPr><w:r><w:t>" + t + "</w:t></w:r></w:p>";
+            Zip(yol, "word/document.xml", docx(p("INHALTE") + n("Ders - Giriş") + p("Birinci metin.") + p("") + p("2. Ders – Teil 1") + p("İkinci metin.") + p("Devamı.")));
+            var ws = Dosyalar.WordSatirlari(yol);
+            var bas = Dosyalar.Basliklar(ws, 1);
+            var l = Dosyalar.Bolumle(ws, bas, vs);
             string y;
-            var l = Dosyalar.Word(yol, vs, out y);
-            Kontrol(l.Count == 2 && l[0].Baslik == "İlk ders" && l[0].Aciklama == "Birinci.\nİkinci satır." && l[1].Aciklama == "Diğer metin.", "Word: video adına göre");
-            var yol2 = Path.Combine(k, "b.docx");
-            Zip(yol2, "word/document.xml", docx(p("Video 1") + p("A metni") + p("Video 2") + p("B metni")));
-            l = Dosyalar.Word(yol2, vs, out y);
-            Kontrol(l.Count == 2 && l[1].Aciklama == "B metni" && y.StartsWith("SIRAYLA"), "Word: numaralı bölümler sırayla");
+            Kontrol(bas.Count == 2 && l.Count == 2 && l[0].Baslik == "Ders - Giriş" && l[0].Aciklama == "Birinci metin." && l[1].Baslik == "Ders – Teil 1" && l[1].Aciklama == "İkinci metin.\nDevamı.", "Word: seçilen ilk başlıktan sırayla");
 
             Func<string, string, string> h = (r, t) => "<c r=\"" + r + "\" t=\"inlineStr\"><is><t>" + t + "</t></is></c>";
             var x = Path.Combine(k, "c.xlsx");
@@ -203,6 +202,16 @@ namespace Technoscope
             l = Dosyalar.Excel(x, vs, out y);
             foreach (var es in l) AnaForm.Uygula(es);
             Kontrol(l.Count == 2 && vs[1].Zaman == new DateTime(2027, 3, 12, 18, 0, 0) && vs[0].Zaman == new DateTime(2027, 4, 15, 9, 5, 0), "Excel: tarih ve saat dosya adına göre");
+
+            // İki sayfa; Türkçe sayfada Türkiye saati
+            var x2 = Path.Combine(k, "d.xlsx");
+            Func<string, string> sayfa = saat => "<worksheet><sheetData><row r=\"1\">" + h("A1", "Tarih") + h("B1", saat) + "</row><row r=\"2\">" + h("A2", "15.01.2027") + h("B2", "19:00") + "</row></sheetData></worksheet>";
+            Zip(x2, "xl/workbook.xml", "<workbook><sheets><sheet name=\"Almanca\"/><sheet name=\"Türkçe\"/></sheets></workbook>",
+                "xl/worksheets/sheet1.xml", sayfa("Almanya Saati"), "xl/worksheets/sheet2.xml", sayfa("Türkiye Saati"));
+            var de = Dosyalar.Excel(x2, vs, out y, 0).Single();
+            var tr = Dosyalar.Excel(x2, vs, out y, 1).Single();
+            var beklenen = new DateTime(2027, 1, 15, 16, 0, 0, DateTimeKind.Utc).ToLocalTime();
+            Kontrol(Dosyalar.ExcelSayfalari(x2).SequenceEqual(new[] { "Almanca", "Türkçe" }) && de.Saat == TimeSpan.FromHours(19) && tr.Tarih.Value + tr.Saat.Value == beklenen, "Excel: sayfa seçimi ve Türkiye saati");
         }
     }
 }
