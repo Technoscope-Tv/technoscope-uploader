@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("YouTube, Facebook ve Instagram video yükleyici")]
-[assembly: AssemblyVersion("5.0.0.0")]
-[assembly: AssemblyFileVersion("5.0.0.0")]
+[assembly: AssemblyVersion("6.0.0.0")]
+[assembly: AssemblyFileVersion("6.0.0.0")]
 
 namespace Technoscope
 {
@@ -188,8 +188,7 @@ namespace Technoscope
             AutoScaleDimensions = new SizeF(96f, 96f);
             AutoScaleMode = AutoScaleMode.Dpi;
             ClientSize = new Size(960, 700);
-            FormBorderStyle = FormBorderStyle.FixedSingle;
-            MaximizeBox = false;
+            FormBorderStyle = FormBorderStyle.Sizable;
             StartPosition = FormStartPosition.CenterScreen;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
@@ -264,6 +263,7 @@ namespace Technoscope
             yukleniyor = false;
             ResumeLayout(false);
             PerformLayout();
+            Buyutulebilir(header);
             Durumlar();   // sütun genişlikleri ekran ölçeğine göre
 
             degistiOlay = () => degisti = true;
@@ -962,16 +962,59 @@ namespace Technoscope
             if (chkFb != null) { chkFb.Text = iki ? "Facebook: " + a.FbSayfaAd : "Facebook"; chkFb2.Text = "Facebook: " + a.FbSayfa2Ad; chkFb2.Visible = iki; }
             if (liste != null)
             {
-                float olcek = Math.Max(1f, CurrentAutoScaleDimensions.Width / 96f);
-                var en = iki ? new[] { 150, 100, 75, 75, 75, 75 } : new[] { 190, 104, 85, 85, 0, 85 };
                 for (int i = 0; i < liste.Columns.Count; i++)
                 {
-                    liste.Columns[i].Width = (int)(en[i] * olcek);
                     if (i >= 2) { int p = Sutunlar[i - 2]; liste.Columns[i].Text = iki && p == 1 ? "FB 1" : iki && p == 3 ? "FB 2" : depo.Ad(p); }
                 }
+                SutunlariAyarla();
                 foreach (ListViewItem it in liste.Items) Satir(it);
             }
             if (lblIg != null) lblIg.Text = a.IgId != "" ? "✓ Bağlı: @" + a.IgAd : a.FbSayfaId != "" ? "Seçili Sayfaya bağlı bir Instagram işletme hesabı bulunamadı." : "Bağlı değil.";
+        }
+
+        // ================= Pencere boyutu =================
+        // Büyütünce liste ve açıklama kutusu büyür; sağdaki alanlar sağda, alttakiler altta kalır
+        void Buyutulebilir(Panel header)
+        {
+            var sagUst = AnchorStyles.Top | AnchorStyles.Right;
+            var tum = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            int orta = liste.Right;
+            foreach (Control c in header.Controls) if (c.Left > header.Width * 2 / 3) c.Anchor = sagUst;
+            header.Anchor = sagUst | AnchorStyles.Left;
+            foreach (Control c in sekme[0].Controls)
+            {
+                if (c == liste) c.Anchor = tum;
+                else if (c.Left < orta) { if (c.Top > liste.Top) c.Anchor = AnchorStyles.Bottom | AnchorStyles.Left; }
+                else if (c == txtAciklama) c.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Right;
+                else c.Anchor = c.Top > txtAciklama.Bottom ? AnchorStyles.Bottom | AnchorStyles.Right : sagUst;
+            }
+            foreach (var p in sekme) p.Anchor = tum;
+            foreach (Control c in Controls)
+                if (c != header && !(c is Panel) && c.Top > sekme[0].Top)
+                    c.Anchor = c == lblAltDurum ? AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
+                        : AnchorStyles.Bottom | (c.Left > ClientSize.Width / 2 ? AnchorStyles.Right : AnchorStyles.Left);
+            // Dört sekme düğmesi genişliği paylaşır
+            int kenar = sekmeDugme[0].Left, ara = sekmeDugme[1].Left - sekmeDugme[0].Right;
+            Resize += (o, e) =>
+            {
+                int en = (ClientSize.Width - 2 * kenar - 3 * ara) / 4;
+                for (int i = 0; i < 4; i++) sekmeDugme[i].SetBounds(kenar + i * (en + ara), sekmeDugme[i].Top, en, sekmeDugme[i].Height);
+            };
+            liste.SizeChanged += (o, e) => SutunlariAyarla();
+            // Ekran küçükse (yüksek ölçek) pencere ekrana sığacak kadar kısalır
+            var alan = Screen.PrimaryScreen.WorkingArea;
+            MinimumSize = new Size(Math.Min(Width, alan.Width), Math.Min(Height, alan.Height));
+            Size = MinimumSize;
+        }
+
+        // Fazla genişlik video adı sütununa verilir
+        void SutunlariAyarla()
+        {
+            float olcek = Math.Max(1f, CurrentAutoScaleDimensions.Width / 96f);
+            var en = depo.Ayar.FbSayfa2Id != "" ? new[] { 150, 100, 75, 75, 75, 75 } : new[] { 190, 104, 85, 85, 0, 85 };
+            int toplam = 0;
+            for (int i = 1; i < en.Length; i++) { liste.Columns[i].Width = (int)(en[i] * olcek); toplam += liste.Columns[i].Width; }
+            liste.Columns[0].Width = Math.Max((int)(en[0] * olcek), liste.ClientSize.Width - toplam - 4);
         }
 
         // ================= Pencere, saat yanı =================
