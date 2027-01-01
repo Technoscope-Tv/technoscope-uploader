@@ -93,6 +93,9 @@ namespace Technoscope
             {
                 v.Zaman = Yerel(v.Zaman);
                 if (v.Isler.Length < Video.Adet) v.Isler = v.Isler.Concat(Enumerable.Range(v.Isler.Length, Video.Adet - v.Isler.Length).Select(x => new Is())).ToArray();
+                // Eski sürümün uzun, İngilizce bekleme notu
+                if (v.Isler.Length > 1 && v.Isler[1].Durum == Durum.Sirada && v.Isler[1].Not.StartsWith("Facebook bu kadar ileriye")) v.Isler[1].Not = Gonderici.BeklemeYazisi(v);
+                if (v.Isler.Length > 3 && v.Isler[3].Durum == Durum.Sirada && v.Isler[3].Not.StartsWith("Facebook bu kadar ileriye")) v.Isler[3].Not = Gonderici.BeklemeYazisi(v);
                 foreach (var i in v.Isler)
                     if (i.Durum == Durum.Yukleniyor) { i.Durum = Durum.Belirsiz; i.Not = "Program yükleme sürerken kapanmış. Platformda kontrol edin."; }
             }
@@ -474,10 +477,10 @@ namespace Technoscope
                 s.Yuzde = 100; s.Durum = Durum.Tamam;
             }
             catch (BelirsizHata ex) { s.Durum = Durum.Belirsiz; s.Not = ex.Message; }
-            catch (PlanRed ex)
+            catch (PlanRed)
             {
                 depo.Ayar.FbUzunOlmaz = true;
-                s.Durum = Durum.Sirada; s.Not = "Facebook bu kadar ileriye planlamadı; 29 gün kala gönderilecek. (" + ex.Message + ")";
+                s.Durum = Durum.Sirada; s.Not = BeklemeYazisi(v);
             }
             catch (Exception ex)
             {
@@ -496,6 +499,9 @@ namespace Technoscope
         }
 
         string SekmeliSayfa(Video v) { var s = depo.SekmeSayfasi(v.Preset); return s != "" ? s : depo.Ayar.FbSayfaId; }
+
+        // Facebook'un reddettiği ileri tarih: video programda bekler
+        public static string BeklemeYazisi(Video v) { return "Sırada: " + (v.Zaman - FbKisa).ToString("dd.MM.yyyy") + " tarihinde gönderilecek"; }
 
         public static string InstagramYazisi(Video v) { return (v.Baslik + "\n\n" + v.Aciklama).Trim(); }
 

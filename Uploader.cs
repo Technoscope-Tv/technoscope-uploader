@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("YouTube, Facebook ve Instagram video yükleyici")]
-[assembly: AssemblyVersion("14.0.0.0")]
-[assembly: AssemblyFileVersion("14.0.0.0")]
+[assembly: AssemblyVersion("15.0.0.0")]
+[assembly: AssemblyFileVersion("15.0.0.0")]
 
 namespace Technoscope
 {
@@ -276,7 +276,7 @@ namespace Technoscope
             bittiOlay = (v, p) =>
             {
                 var s = v.Isler[p];
-                lock (haberler) haberler.Add(depo.Ad(p, s.Sayfa) + ": " + Path.GetFileName(v.Dosya) + " — " + (s.Durum == Durum.Tamam ? s.Not : "hata: " + s.Not));
+                lock (haberler) haberler.Add(depo.Ad(p, s.Sayfa) + ": " + Path.GetFileName(v.Dosya) + " — " + (s.Durum == Durum.Tamam || s.Durum == Durum.Sirada ? s.Not : "hata: " + s.Not));
             };
             gonderici.Degisti += degistiOlay; gonderici.Bitti += bittiOlay;
             zamanlayici = new System.Windows.Forms.Timer { Interval = 400 };
@@ -389,8 +389,8 @@ namespace Technoscope
             btnGonder.Height = 38;
             cubuk = new ProgressBar { Location = new Point(350, 662), Size = new Size(250, 18), Visible = false };
             Controls.Add(cubuk);
-            btnDurdur = Dugme("Yüklemeyi durdur", 366, 626, 200, () => { gonderici.Durdur(); foreach (ListViewItem it in liste.Items) Satir(it); SeciliyiGoster(); btnDurdur.Visible = false; AltDurum("Yükleme durduruldu, sıradakiler iptal edildi.", Tema.Turuncu); });
-            btnDurdur.Visible = false;
+            btnDurdur = Dugme("Yüklemeyi durdur", 366, 634, 200, () => { gonderici.Durdur(); foreach (ListViewItem it in liste.Items) Satir(it); SeciliyiGoster(); btnDurdur.Visible = false; AltDurum("Yükleme durduruldu, sıradakiler iptal edildi.", Tema.Turuncu); });
+            btnDurdur.Height = 27; btnDurdur.Visible = false;
             Controls.Add(btnDurdur);
             p.Controls.AddRange(new Control[] { txtBaslik, txtAciklama, dtTarih, dtSaat, chkYt, chkIg, chkFb, cmbListe, btnGonder, btnTarih });
         }
@@ -533,7 +533,12 @@ namespace Technoscope
         {
             if (v == null) { lblNot.Text = liste.Items.Count == 0 ? "\"Video ekle\" ya da \"Klasör ekle\" ile başlayın." : liste.SelectedItems.Count > 1 ? liste.SelectedItems.Count + " video seçili: kutular ve oynatma listesi hepsine uygulanır." : "Bir video seçin."; return; }
             var n = new List<string>();
-            for (int p = 0; p < Video.Adet; p++) if (v.Isler[p].Not != "") n.Add(depo.Ad(p) + ": " + v.Isler[p].Not);
+            for (int p = 0; p < Video.Adet; p++) {
+                var s = v.Isler[p];
+                // Tarih değiştirildiyse bekleme tarihi de değişir
+                var not = s.Durum == Durum.Sirada && s.Not.StartsWith("Sırada:") ? Gonderici.BeklemeYazisi(v) : s.Not;
+                if (not != "") n.Add(depo.Ad(p) + ": " + not);
+            }
             lblNot.Text = string.Join("\n", n);
             new ToolTip().SetToolTip(lblNot, lblNot.Text);
         }
@@ -984,7 +989,7 @@ namespace Technoscope
 
         void Haber(string s)
         {
-            AltDurum(s, s.Contains("hata:") ? Tema.Kirmizi : Tema.Yesil);
+            AltDurum(s, s.Contains("hata:") ? Tema.Kirmizi : s.Contains("— Sırada:") ? Tema.Turuncu : Tema.Yesil);
             var n = tepsi;
             if (n == null)
             {
