@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("YouTube, Facebook ve Instagram video yükleyici")]
-[assembly: AssemblyVersion("8.0.0.0")]
-[assembly: AssemblyFileVersion("8.0.0.0")]
+[assembly: AssemblyVersion("9.0.0.0")]
+[assembly: AssemblyFileVersion("9.0.0.0")]
 
 namespace Technoscope
 {
@@ -168,7 +168,7 @@ namespace Technoscope
         readonly Depo depo; readonly Gonderici gonderici;
         Button[] sekmeDugme; Panel[] sekme;
         ListView liste;
-        TextBox txtBaslik, txtAciklama; DateTimePicker dtTarih, dtSaat; CheckBox chkYt, chkFb, chkIg, chkFb2; ComboBox cmbSayfa2; ComboBox cmbListe; Label lblNot;
+        TextBox txtBaslik, txtAciklama; DateTimePicker dtTarih, dtSaat; CheckBox chkYt, chkFb, chkIg, chkFb2; ComboBox cmbSayfa2; ComboBox cmbListe; Label lblNot; Button btnTarih;
         Button btnGonder; ProgressBar cubuk; Label lblAltDurum;
         Label lblYt, lblFb, lblIg; CheckBox chkCocuk;
         TextBox txtApp, txtGizli, txtJeton; ComboBox cmbSayfa; List<MetaSayfa> sayfalar = new List<MetaSayfa>();
@@ -367,6 +367,8 @@ namespace Technoscope
             dtTarih.ValueChanged += zaman; dtSaat.ValueChanged += zaman;
             chkYt = new CheckBox { Text = "YouTube", Location = new Point(x, 232), AutoSize = true };
             chkIg = new CheckBox { Text = "Instagram", Location = new Point(x + 120, 232), AutoSize = true };
+            btnTarih = Dugme("Tarihi güncelle", x + 246, 230, 118, TarihiGuncelle);
+            btnTarih.Visible = false;
             chkFb = new CheckBox { Text = "Facebook", Location = new Point(x, 254), Size = new Size(364, 22), AutoEllipsis = true, UseMnemonic = false };
             chkFb2 = new CheckBox { Location = new Point(x, 276), Size = new Size(364, 22), AutoEllipsis = true, UseMnemonic = false };
             chkFb2.CheckedChanged += (o, e) => KutuDegisti(chkFb2, 3);
@@ -382,7 +384,7 @@ namespace Technoscope
             btnGonder.Height = 38;
             cubuk = new ProgressBar { Location = new Point(350, 662), Size = new Size(250, 18), Visible = false };
             Controls.Add(cubuk);
-            p.Controls.AddRange(new Control[] { txtBaslik, txtAciklama, dtTarih, dtSaat, chkYt, chkIg, chkFb, chkFb2, cmbListe, btnGonder });
+            p.Controls.AddRange(new Control[] { txtBaslik, txtAciklama, dtTarih, dtSaat, chkYt, chkIg, chkFb, chkFb2, cmbListe, btnGonder, btnTarih });
         }
 
         static void Vazgec(Video v, int p) { var s = v.Isler[p]; if (s.Durum == Durum.Sirada || s.Durum == Durum.Hata || s.Durum == Durum.Kacti) v.Isler[p] = new Is(); }
@@ -448,6 +450,9 @@ namespace Technoscope
             cmbListe.SelectedIndex = i;
             bool acik = v != null && !v.Kilitli;
             foreach (var c in new Control[] { txtBaslik, txtAciklama, dtTarih, dtSaat, cmbListe }) c.Enabled = acik;
+            // Yüklenmiş videoda yalnız tarih ve saat değiştirilebilir
+            if (v != null && TarihiDegisebilir(v)) dtTarih.Enabled = dtSaat.Enabled = true;
+            btnTarih.Visible = Secililer().Any(TarihiDegisebilir);
             var kutular = new[] { chkYt, chkFb, chkIg, chkFb2 };
             var secili = Secililer();
             for (int k = 0; k < Video.Adet; k++)
@@ -471,6 +476,49 @@ namespace Technoscope
             }
             NotYaz(v);
             yukleniyor = onceki;
+        }
+
+        static readonly int[] PlanliPlatformlar = { 0, 1, 3 };   // Instagram'da planlama yok
+        static bool TarihiDegisebilir(Video v)
+        {
+            return PlanliPlatformlar.Any(p => v.Isler[p].Durum == Durum.Tamam && !string.IsNullOrEmpty(v.Isler[p].VideoId)) && !v.Isler.Any(s => s.Durum == Durum.Yukleniyor);
+        }
+
+        void TarihiGuncelle()
+        {
+            var videolar = Secililer().Where(TarihiDegisebilir).ToList();
+            if (videolar.Count == 0) return;
+            if (videolar.Any(v => !v.TarihVar || v.Zaman < DateTime.Now.AddMinutes(11))) { Uyar("Yayın tarihi en az 11 dakika ileride olmalı."); return; }
+            if (!Sor(videolar.Count + " videonun tarihi YouTube ve Facebook'ta güncellensin mi?")) return;
+            var a = depo.Ayar;
+            var sonuc = new List<string>();
+            ArkaPlan("Tarih güncelleniyor…", () =>
+            {
+                foreach (var v in videolar)
+                    foreach (var p in PlanliPlatformlar)
+                    {
+                        var s = v.Isler[p];
+                        if (s.Durum != Durum.Tamam || string.IsNullOrEmpty(s.VideoId)) continue;
+                        string ad = Path.GetFileName(v.Dosya) + " — " + depo.Ad(p) + ": ";
+                        try
+                        {
+                            if (p == 0) YouTube.TarihGuncelle(a, s.VideoId, v.Zaman);
+                            else
+                            {
+                                var b = s.Sayfa == "" ? null : depo.Sayfa(s.Sayfa);
+                                Meta.TarihGuncelle(s.VideoId, b != null ? b.Jeton : p == 3 ? a.FbSayfa2Jeton : a.FbSayfaJeton, v.Zaman);
+                            }
+                            s.Not = "Tarih güncellendi: " + v.Zaman.ToString("dd.MM.yyyy HH:mm");
+                            sonuc.Add("✓ " + ad + v.Zaman.ToString("dd.MM.yyyy HH:mm"));
+                        }
+                        catch (Exception ex) { sonuc.Add("✗ " + ad + ex.Message); }
+                    }
+            }, () =>
+            {
+                depo.Kaydet();
+                SeciliyiGoster();
+                Uyar(string.Join("\n", sonuc));
+            });
         }
 
         void NotYaz(Video v)

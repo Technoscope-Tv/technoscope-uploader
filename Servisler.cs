@@ -323,6 +323,23 @@ namespace Technoscope
             return l;
         }
 
+        // Yüklenmiş, henüz yayınlanmamış videonun planlanan tarihi
+        public static void TarihGuncelle(Ayar a, string id, DateTime zaman)
+        {
+            var v = Http.Gonder("GET", Api + "/videos?part=status&id=" + Uri.EscapeDataString(id), Yetkili(a)).Kontrol().Veri;
+            var o = Json.Dizi(v, "items").FirstOrDefault();
+            if (o == null) throw new Exception("Video YouTube'da bulunamadı.");
+            if (Json.Yazi(o, "status.privacyStatus") != "private") throw new Exception("Video zaten yayında (ya da liste dışı); tarihi değiştirilemez.");
+            var durum = new Dictionary<string, object> { { "privacyStatus", "private" }, { "publishAt", zaman.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture) } };
+            // Gönderilmeyen alanlar sıfırlanır; mevcut değerler korunur
+            foreach (var alan in new[] { "license", "embeddable", "publicStatsViewable", "selfDeclaredMadeForKids" })
+            {
+                var x = Json.Al(o, "status." + alan);
+                if (x != null) durum[alan] = x;
+            }
+            Http.Gonder("PUT", Api + "/videos?part=status", Yetkili(a), "application/json; charset=UTF-8", Json.Yaz(new Dictionary<string, object> { { "id", id }, { "status", durum } })).Kontrol();
+        }
+
         public static void ListeyeEkle(Ayar a, string liste, string video)
         {
             var g = Json.Yaz(new { snippet = new { playlistId = liste, resourceId = new { kind = "youtube#video", videoId = video } } });
@@ -381,6 +398,16 @@ namespace Technoscope
         {
             h = (h ?? "").ToLowerInvariant();
             return h.Contains("schedul") || h.Contains("publish time") || h.Contains("publish_time") || h.Contains("planla");
+        }
+
+        public static void TarihGuncelle(string videoId, string sayfaJeton, DateTime zaman)
+        {
+            string jeton = Gizle.Ac(sayfaJeton);
+            var v = Http.Gonder("GET", Api + "/" + videoId + "?" + Http.Form("fields", "published", "access_token", jeton)).Kontrol().Veri;
+            if (string.Equals(Json.Yazi(v, "published"), "true", StringComparison.OrdinalIgnoreCase)) throw new Exception("Video zaten yayında; tarihi değiştirilemez.");
+            long unix = (long)(zaman.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+            Http.Gonder("POST", Api + "/" + videoId, null, Http.FormTuru,
+                Http.Form("published", "false", "scheduled_publish_time", unix.ToString(System.Globalization.CultureInfo.InvariantCulture), "access_token", jeton)).Kontrol();
         }
 
         public static string FacebookGonder(Ayar a, string sayfaId, string sayfaJeton, string dosya, string baslik, string aciklama, DateTime? planla, Action<int> yuzde)

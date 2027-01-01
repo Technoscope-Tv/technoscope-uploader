@@ -20,6 +20,9 @@ Yükleme sürerken başka videolarla çalışabilirsiniz.
 - Instagram: planlama yok. Program o saatte açık olmalı.
 - Saati geçmiş video, size sorulmadan gönderilmez.
 
+## Tarihi güncelle
+Yüklenmiş, henüz yayınlanmamış videoyu seçip tarih ya da saati değiştirin, "Tarihi güncelle"ye basın; YouTube ve Facebook'taki planlanan tarih değişir.
+
 ## Word ve Excel düzeni
 - Word: satırlar listelenir. İLK başlık satırına tıklayın; devamındaki başlıklar işaretlenir. Başlığın altındaki metin açıklama olur. Sonra tablo açılır: video adındaki numara aynı numaralı başlıkla eşleşir ("3. Bölüm.mov" → "3. Bölüm"); istediğinizi kutudan değiştirin ya da "(boş)" seçin. "Aktar"a basana kadar hiçbir şey yazılmaz.
 - Excel: birden çok sayfa varsa hangisinden alınacağı sorulur. Sonra ilk videonun satırına tıklarsınız; tarihler o satırdan sırayla verilir. Sütun başlıkları Tarih ve Saat (istersen Dosya, Başlık, Açıklama).

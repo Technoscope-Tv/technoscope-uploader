@@ -47,6 +47,8 @@ namespace Technoscope
                 }
             }
             else if (yol.EndsWith("/playlistItems")) j = "{\"id\":\"x\"}";
+            else if (yol.EndsWith("/yt/videos")) j = "{\"items\":[{\"status\":{\"privacyStatus\":\"private\",\"embeddable\":true}}]}";
+            else if (yol.EndsWith("/fb9")) j = "{\"published\":false,\"success\":true}";
             else if (yol.EndsWith("/playlists")) j = "{\"items\":[{\"id\":\"PL1\",\"snippet\":{\"title\":\"Dersler\"}}]}";
             else if (yol.EndsWith("/oauth/access_token")) j = "{\"access_token\":\"uzun\"}";
             else if (yol.EndsWith("/me/accounts")) j = "{\"data\":[{\"id\":\"55\",\"name\":\"Sayfa\",\"access_token\":\"sj\",\"instagram_business_account\":{\"id\":\"77\",\"username\":\"ig\"}}]}";
@@ -164,6 +166,13 @@ namespace Technoscope
             var eskiListe = Path.Combine(k, "eski"); Directory.CreateDirectory(eskiListe);
             File.WriteAllText(Path.Combine(eskiListe, "liste.json"), "[{\"Dosya\":\"a.mp4\",\"Isler\":[{},{},{}]}]");
             Kontrol(new Depo(eskiListe).Videolar.Single().Isler.Length == 4, "v2.0 listesi okunuyor");
+
+            // Tarih güncelleme
+            Meta.TarihGuncelle("fb9", Gizle.Sakla("sj"), new DateTime(2027, 3, 1, 12, 0, 0, DateTimeKind.Utc));
+            Kontrol(s.Bul("POST /g/fb9").Contains("scheduled_publish_time=1803902400"), "Facebook tarihi güncelleniyor");
+            YouTube.TarihGuncelle(a, "yt9", new DateTime(2027, 3, 1, 12, 0, 0, DateTimeKind.Utc));
+            var put = s.Bul("PUT /yt/videos");
+            Kontrol(put.Contains("2027-03-01T12:00:00Z") && put.Contains("private") && put.Contains("embeddable"), "YouTube tarihi güncelleniyor, diğer ayarlar korunuyor");
 
             // Preset
             d.PresetKaydet("Almanca");
