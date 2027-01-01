@@ -21,7 +21,7 @@ Yükleme sürerken başka videolarla çalışabilirsiniz.
 - Saati geçmiş video, size sorulmadan gönderilmez.
 
 ## Word ve Excel düzeni
-- Word: satırlar listelenir. İLK başlık satırına tıklayın; devamındaki başlıklar işaretlenir ve sırayla videolara verilir. Başlığın altındaki metin açıklama olur. Videoların listede doğru sırada olduğunu önizlemede kontrol edin.
+- Word: satırlar listelenir. İLK başlık satırına tıklayın; devamındaki başlıklar işaretlenir. Başlığın altındaki metin açıklama olur. Sonra tablo açılır: video adındaki numara aynı numaralı başlıkla eşleşir ("3. Bölüm.mov" → "3. Bölüm"); istediğinizi kutudan değiştirin ya da "(boş)" seçin. "Aktar"a basana kadar hiçbir şey yazılmaz.
 - Excel: birden çok sayfa varsa hangisinden alınacağı sorulur. Sonra ilk videonun satırına tıklarsınız; tarihler o satırdan sırayla verilir. Sütun başlıkları Tarih ve Saat (istersen Dosya, Başlık, Açıklama).
 - Saat sütununun başlığı "Türkiye Saati" ise saatler bilgisayarınızın saatine çevrilir (ör. 19:00 kışın 17:00, yazın 18:00).
 

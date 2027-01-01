@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("YouTube, Facebook ve Instagram video yükleyici")]
-[assembly: AssemblyVersion("7.0.0.0")]
-[assembly: AssemblyFileVersion("7.0.0.0")]
+[assembly: AssemblyVersion("8.0.0.0")]
+[assembly: AssemblyFileVersion("8.0.0.0")]
 
 namespace Technoscope
 {
@@ -600,15 +600,21 @@ namespace Technoscope
                     else
                     {
                         l = Dosyalar.WordTablosu(d.FileName, videolar, out yontem);
+                        var secenekler = l;
+                        int[] ilk;
                         if (l.Count == 0)
                         {
-                            l = BaslikSec(Dosyalar.WordSatirlari(d.FileName), videolar);
-                            if (l == null) return;
-                            yontem = "seçtiğiniz başlıklar sırayla videolara";
+                            secenekler = BaslikSec(Dosyalar.WordSatirlari(d.FileName), videolar);
+                            if (secenekler == null) return;
+                            ilk = Dosyalar.NumarayaGore(videolar.Select(v => Path.GetFileNameWithoutExtension(v.Dosya)).ToList(), secenekler.Select(e => e.Baslik ?? "").ToList());
                         }
+                        else ilk = videolar.Select(v => secenekler.FindIndex(e => e.Video == v)).ToArray();
+                        l = Eslestir(videolar, secenekler, ilk);
+                        if (l == null) return;
+                        if (l.Count == 0) { AltDurum("Hiçbir videoya başlık seçilmedi.", Metin); return; }
                     }
                     if (l.Count == 0) { Uyar("Dosyada bu videolar için bilgi bulunamadı."); return; }
-                    if (!Onayla(l, yontem)) return;
+                    if (excel && !Onayla(l, yontem)) return;
                     lock (depo.Kilit) foreach (var e in l) Uygula(e);
                     depo.Kaydet();
                     foreach (ListViewItem it in liste.Items) Satir(it);
@@ -703,7 +709,69 @@ namespace Technoscope
                 if (f.ShowDialog(this) != DialogResult.OK) return null;
                 var secili = kutu.CheckedIndices.Cast<int>().ToList();
                 if (secili.Count == 0) { Uyar("Hiç başlık seçmediniz."); return null; }
-                return Dosyalar.Bolumle(satirlar, secili, videolar);
+                // Bütün seçilen başlıklar döner; hangi videoya gideceği tabloda belirlenir
+                return Dosyalar.Bolumle(satirlar, secili, secili.Select(i => new Video()).ToList());
+            }
+        }
+
+        // Word: video – başlık tablosu. "Aktar"a basılana kadar hiçbir şey yazılmaz
+        List<Eslesme> Eslestir(List<Video> videolar, List<Eslesme> secenekler, int[] ilk)
+        {
+            using (var f = new Form { Text = "Aktarılacak bilgiler", Font = Font, ClientSize = new Size(900, 620), MinimumSize = new Size(700, 500), MinimizeBox = false, StartPosition = FormStartPosition.CenterParent, Icon = Icon })
+            {
+                // Kutudaki yazılar birbirinden farklı olmalı; sırası = başlık sırası + 1
+                var adlar = new List<string> { "(boş)" };
+                foreach (var se in secenekler)
+                {
+                    var ad = se.Baslik ?? se.Aciklama ?? "?";
+                    for (int n = 2; adlar.Contains(ad); n++) ad = (se.Baslik ?? se.Aciklama ?? "?") + " (" + n + ")";
+                    adlar.Add(ad);
+                }
+
+                var tablo = new DataGridView
+                {
+                    Location = new Point(12, 12), Size = new Size(876, 370), Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+                    AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false, RowHeadersVisible = false, MultiSelect = false,
+                    AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, EditMode = DataGridViewEditMode.EditOnEnter,
+                    BackgroundColor = Tema.Giris, GridColor = Tema.Kenar, EnableHeadersVisualStyles = false, BorderStyle = BorderStyle.FixedSingle
+                };
+                foreach (var st in new[] { tablo.DefaultCellStyle, tablo.ColumnHeadersDefaultCellStyle })
+                { st.BackColor = st == tablo.DefaultCellStyle ? Tema.Giris : Tema.Dugme; st.ForeColor = Metin; }
+                tablo.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Video", ReadOnly = true, SortMode = DataGridViewColumnSortMode.NotSortable, FillWeight = 45 });
+                var sutun = new DataGridViewComboBoxColumn { HeaderText = "Word başlığı", FlatStyle = FlatStyle.Flat, FillWeight = 55 };
+                sutun.Items.AddRange(adlar.ToArray());
+                tablo.Columns.Add(sutun);
+                for (int i = 0; i < videolar.Count; i++) tablo.Rows.Add(Path.GetFileName(videolar[i].Dosya), adlar[ilk[i] + 1]);
+
+                Func<int, int> secim = i => adlar.IndexOf(tablo.Rows[i].Cells[1].Value as string ?? "(boş)") - 1;
+                var aciklama = new TextBox { Location = new Point(12, 392), Size = new Size(876, 176), Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, TabStop = false };
+                Action goster = () =>
+                {
+                    var satir = tablo.CurrentRow;
+                    int k = satir == null ? -1 : secim(satir.Index);
+                    aciklama.Text = k < 0 ? "" : "Başlık: " + secenekler[k].Baslik + "\r\n\r\n" + (secenekler[k].Aciklama ?? "").Replace("\n", "\r\n");
+                };
+                tablo.CurrentCellDirtyStateChanged += (o, e) => { if (tablo.IsCurrentCellDirty) tablo.CommitEdit(DataGridViewDataErrorContexts.Commit); };
+                tablo.CellValueChanged += (o, e) => goster();
+                tablo.SelectionChanged += (o, e) => goster();
+
+                var tamam = Dugme("Aktar", 660, 578, 110, () => { }); tamam.DialogResult = DialogResult.OK;
+                var vazgec = Dugme("Vazgeç", 778, 578, 110, () => { }); vazgec.DialogResult = DialogResult.Cancel;
+                tamam.Anchor = vazgec.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+                f.Controls.AddRange(new Control[] { tablo, aciklama, tamam, vazgec });
+                f.CancelButton = vazgec;
+                Tema.Uygula(f);
+                f.Shown += (o, e) => goster();
+                if (f.ShowDialog(this) != DialogResult.OK) return null;
+                tablo.EndEdit();
+
+                var l = new List<Eslesme>();
+                for (int i = 0; i < videolar.Count; i++)
+                {
+                    int k = secim(i);
+                    if (k >= 0) l.Add(new Eslesme { Video = videolar[i], Baslik = secenekler[k].Baslik, Aciklama = secenekler[k].Aciklama });
+                }
+                return l;
             }
         }
 

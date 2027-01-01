@@ -446,7 +446,45 @@ namespace Technoscope
             for (int i = ilk + 1; i < l.Count; i++)
             {
                 var s = l[i];
-                if (numarali ? Numarali(s) || b.Liste != "" && s.Liste == b.Liste : b.Stil != "" && s.Stil == b.Stil && s.Yazi.Length <= 200) sonuc.Add(i);
+                // Noktayla biten "8. Bölümde …" gibi satırlar cümledir, başlık değil
+                if (numarali ? b.Liste != "" && s.Liste == b.Liste || Numarali(s) && !s.Yazi.TrimEnd().EndsWith(".") : b.Stil != "" && s.Stil == b.Stil && s.Yazi.Length <= 200) sonuc.Add(i);
+            }
+            return sonuc;
+        }
+
+        // "3. Bölüm", "Teil 3" gibi bölüm numarası
+        static int? BolumNo(string s)
+        {
+            var m = Regex.Matches(s ?? "", @"(?<!\d)(\d{1,4})\s*\.?\s*(?:bölüm|bolum|teil|video|part)(?!\p{L})|(?<!\p{L})(?:bölüm|bolum|teil|video|part)[\s_\-]*(\d{1,4})(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (m.Count == 0) return null;
+            var son = m[m.Count - 1];
+            return int.Parse(son.Groups[1].Success ? son.Groups[1].Value : son.Groups[2].Value);
+        }
+        static int? BastakiNo(string s)
+        {
+            var m = Regex.Match(s ?? "", @"^\s*(\d{1,4})(?!\d)");
+            return m.Success ? (int?)int.Parse(m.Groups[1].Value) : null;
+        }
+
+        // Her video için başlık sırası (yoksa -1). Önce numara, numarasızlarda ad ("Giriş"); sıraya göre dağıtılmaz
+        public static int[] NumarayaGore(IList<string> videoAdlari, IList<string> basliklar)
+        {
+            var sonuc = Enumerable.Repeat(-1, videoAdlari.Count).ToArray();
+            var vn = videoAdlari.Select(BolumNo).ToList();
+            if (vn.All(x => x == null)) vn = videoAdlari.Select(BastakiNo).ToList();
+            var bn = basliklar.Select(BolumNo).ToList();
+            if (bn.All(x => x == null)) bn = basliklar.Select(BastakiNo).ToList();
+            var kullanilan = new HashSet<int>();
+            for (int v = 0; v < sonuc.Length; v++)
+                for (int b = 0; vn[v] != null && b < bn.Count; b++)
+                    if (bn[b] == vn[v] && kullanilan.Add(b)) { sonuc[v] = b; break; }
+            for (int b = 0; b < bn.Count; b++)
+            {
+                if (bn[b] != null || kullanilan.Contains(b)) continue;
+                var son = Sade(Regex.Split(basliklar[b] ?? "", @"\s[\-–—]\s").Last());
+                if (son.Length < 4) continue;
+                for (int v = 0; v < sonuc.Length; v++)
+                    if (sonuc[v] < 0 && vn[v] == null && Sade(videoAdlari[v]).Contains(son)) { sonuc[v] = b; kullanilan.Add(b); break; }
             }
             return sonuc;
         }

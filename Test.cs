@@ -208,6 +208,15 @@ namespace Technoscope
             string y;
             Kontrol(bas.Count == 2 && l.Count == 2 && l[0].Baslik == "Ders - Giriş" && l[0].Aciklama == "Birinci metin." && l[1].Baslik == "Ders – Teil 1" && l[1].Aciklama == "İkinci metin.\nDevamı.", "Word: seçilen ilk başlıktan sırayla");
 
+            // Numaraya göre eşleştirme
+            var basliklar = new[] { "Yol! – Giriş", "Yol! – Temel Hususlar", "Yol! – 1. Bölüm", "Yol! – 2. Bölüm" };
+            var e1 = Dosyalar.NumarayaGore(new[] { "Yol! – 1. Bölüm", "Yol! – 2. Bölüm", "Yol! – 3. Bölüm", "Yol Giriş" }, basliklar);
+            Kontrol(string.Join(",", e1) == "2,3,-1,0", "Word: numaraya göre eşleşme " + string.Join(",", e1));
+            e1 = Dosyalar.NumarayaGore(new[] { "Weg - Teil 2", "Weg Teil 1" }, new[] { "3. Weg – Einführung", "4. Weg – Teil 1", "5. Weg – Teil 2" });
+            Kontrol(string.Join(",", e1) == "2,1", "Word: Teil numarası liste numarasından önce " + string.Join(",", e1));
+            Zip(yol, "word/document.xml", docx(n("Ders – 1. Bölüm") + p("1. Bölümde anlatılan.") + n("Ders – 2. Bölüm") + p("Metin.")));
+            Kontrol(Dosyalar.Basliklar(Dosyalar.WordSatirlari(yol), 0).Count == 2, "Word: numarayla başlayan cümle başlık sayılmıyor");
+
             Func<string, string, string> h = (r, t) => "<c r=\"" + r + "\" t=\"inlineStr\"><is><t>" + t + "</t></is></c>";
             var x = Path.Combine(k, "c.xlsx");
             double seri = new DateTime(2027, 3, 12).ToOADate();
