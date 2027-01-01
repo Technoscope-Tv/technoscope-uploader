@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("YouTube, Facebook ve Instagram video yükleyici")]
-[assembly: AssemblyVersion("18.0.0.0")]
-[assembly: AssemblyFileVersion("18.0.0.0")]
+[assembly: AssemblyVersion("19.0.0.0")]
+[assembly: AssemblyFileVersion("19.0.0.0")]
 
 namespace Technoscope
 {
@@ -256,7 +256,7 @@ namespace Technoscope
             chkSaat = new CheckBox { Text = "Windows açılışında saatin yanında başlasın", Location = new Point(14, 678), AutoSize = true, Checked = a.SaatYaninda };
             chkSaat.CheckedChanged += (o, e) => { a.SaatYaninda = chkSaat.Checked; depo.Kaydet(); };
             Controls.AddRange(new Control[] { chkTepsi, chkBaslat, chkSaat });
-            var btnKisayol = Dugme("Masaüstüne kısayol oluştur", 614, 656, 214, () => Kisayol.Olustur(this, Baslik));
+            var btnKisayol = Dugme("Masaüstüne Kısayol Oluştur", 614, 656, 214, () => Kisayol.Olustur(this, Baslik));
             var btnKapat = Dugme("Kapat", 844, 656, 104, () => { cikiliyor = true; Close(); });
             Controls.Add(btnKisayol); Controls.Add(btnKapat);
 
@@ -343,21 +343,21 @@ namespace Technoscope
         // ================= Videolar =================
         void VideoSekmesi(Panel p)
         {
-            p.Controls.Add(Dugme("Video ekle", 0, 2, 104, VideoEkle));
-            p.Controls.Add(Dugme("Klasör ekle", 110, 2, 104, KlasorEkle));
-            p.Controls.Add(Dugme("Listeden çıkar", 220, 2, 118, Cikar));
+            p.Controls.Add(Dugme("Video Ekle", 0, 2, 104, VideoEkle));
+            p.Controls.Add(Dugme("Klasör Ekle", 110, 2, 104, KlasorEkle));
+            p.Controls.Add(Dugme("Listeden Çıkar", 220, 2, 118, Cikar));
             sekmeSatiri = new Panel { Location = new Point(0, 38), Size = new Size(556, 28) };
             p.Controls.Add(sekmeSatiri);
             liste = new ListView { Location = new Point(0, 70), Size = new Size(556, 332), View = View.Details, FullRowSelect = true, MultiSelect = true, HideSelection = false, ShowItemToolTips = true };
-            liste.Columns.Add("Video", 190); liste.Columns.Add("Tarih", 96);
+            liste.Columns.Add("Video", 190); liste.Columns.Add("Yayın Tarihi", 96);
             foreach (var n in Sutunlar) liste.Columns.Add(depo.Ad(n), 85);
             liste.ColumnClick += (o, e) => { if (e.Column <= 1) Sirala(e.Column); };
             liste.KeyDown += (o, e) => { if (e.Control && e.KeyCode == Keys.A) { foreach (ListViewItem it in liste.Items) it.Selected = true; e.Handled = e.SuppressKeyPress = true; } };
             liste.SelectedIndexChanged += (o, e) => SeciliyiGoster();
             p.Controls.Add(liste);
-            p.Controls.Add(Dugme("Word'den açıklama al", 0, 410, 180, () => Aktar(false)));
-            p.Controls.Add(Dugme("Excel'den tarih al", 186, 410, 170, () => Aktar(true)));
-            p.Controls.Add(Dugme("Yüklüleri kontrol et", 364, 410, 192, YukluleriKontrolEt));
+            p.Controls.Add(Dugme("Word'den Açıklama Al", 0, 410, 180, () => Aktar(false)));
+            p.Controls.Add(Dugme("Excel'den Tarih Al", 186, 410, 170, () => Aktar(true)));
+            p.Controls.Add(Dugme("Yüklüleri Kontrol Et", 364, 410, 192, YukluleriKontrolEt));
 
             int x = 570;
             Yazi(p, "Başlık", x, 8);
@@ -374,7 +374,7 @@ namespace Technoscope
             dtTarih.ValueChanged += zaman; dtSaat.ValueChanged += zaman;
             chkYt = new CheckBox { Text = "YouTube", Location = new Point(x, 232), AutoSize = true };
             chkIg = new CheckBox { Text = "Instagram", Location = new Point(x + 120, 232), AutoSize = true };
-            btnTarih = Dugme("Tarihi güncelle", x + 246, 230, 118, TarihiGuncelle);
+            btnTarih = Dugme("Tarihi Güncelle", x + 246, 230, 118, TarihiGuncelle);
             btnTarih.Visible = false;
             chkFb = new CheckBox { Text = "Facebook", Location = new Point(x, 254), Size = new Size(364, 22), AutoEllipsis = true, UseMnemonic = false };
             chkYt.CheckedChanged += (o, e) => KutuDegisti(chkYt, 0);
@@ -385,11 +385,11 @@ namespace Technoscope
             cmbListe.SelectedIndexChanged += (o, e) => ListeSecildi();
             p.Controls.Add(Dugme("Yenile", x + 278, 320, 86, ListeleriAl));
             lblNot = Yazi(p, "", x, 354, 364, 48);
-            btnGonder = Dugme("Seçilenleri gönder", x, 404, 364, GonderTiklandi, true);
+            btnGonder = Dugme("Seçilenleri Gönder", x, 404, 364, GonderTiklandi, true);
             btnGonder.Height = 38;
             cubuk = new ProgressBar { Location = new Point(350, 662), Size = new Size(250, 18), Visible = false };
             Controls.Add(cubuk);
-            btnDurdur = Dugme("Yüklemeyi durdur", 366, 634, 200, () => { gonderici.Durdur(); foreach (ListViewItem it in liste.Items) Satir(it); SeciliyiGoster(); btnDurdur.Visible = false; AltDurum("Yükleme durduruldu, sıradakiler iptal edildi.", Tema.Turuncu); });
+            btnDurdur = Dugme("Yüklemeyi Durdur", 366, 634, 200, () => { gonderici.Durdur(); foreach (ListViewItem it in liste.Items) Satir(it); SeciliyiGoster(); btnDurdur.Visible = false; AltDurum("Yükleme durduruldu, sıradakiler iptal edildi.", Tema.Turuncu); });
             btnDurdur.Height = 27; btnDurdur.Visible = false;
             Controls.Add(btnDurdur);
             p.Controls.AddRange(new Control[] { txtBaslik, txtAciklama, dtTarih, dtSaat, chkYt, chkIg, chkFb, cmbListe, btnGonder, btnTarih });
@@ -533,7 +533,7 @@ namespace Technoscope
 
         void NotYaz(Video v)
         {
-            if (v == null) { lblNot.Text = liste.Items.Count == 0 ? "\"Video ekle\" ya da \"Klasör ekle\" ile başlayın." : liste.SelectedItems.Count > 1 ? liste.SelectedItems.Count + " video seçili: kutular ve oynatma listesi hepsine uygulanır." : "Bir video seçin."; return; }
+            if (v == null) { lblNot.Text = liste.Items.Count == 0 ? "\"Video Ekle\" ya da \"Klasör Ekle\" ile başlayın." : liste.SelectedItems.Count > 1 ? liste.SelectedItems.Count + " video seçili: kutular ve oynatma listesi hepsine uygulanır." : "Bir video seçin."; return; }
             var n = new List<string>();
             for (int p = 0; p < Video.Adet; p++) {
                 var s = v.Isler[p];
@@ -1038,8 +1038,8 @@ namespace Technoscope
         // ================= YouTube =================
         void YouTubeSekmesi(Panel p)
         {
-            Yazi(p, "1. Google'dan aldığınız client_secret JSON dosyasını seçin.\n2. \"YouTube'a bağlan\"a basın, açılan tarayıcıda hesabınıza izin verin.\nAdım adım anlatım sağ üstteki ? (Kılavuz) düğmesinde.", 12, 14, 900, 60);
-            p.Controls.Add(Dugme("JSON dosyasını seç", 12, 86, 180, () =>
+            Yazi(p, "1. Google'dan aldığınız client_secret JSON dosyasını seçin.\n2. \"YouTube'a Bağlan\"a basın, açılan tarayıcıda hesabınıza izin verin.\nAdım adım anlatım sağ üstteki ? (Kılavuz) düğmesinde.", 12, 14, 900, 60);
+            p.Controls.Add(Dugme("JSON Dosyasını Seç", 12, 86, 180, () =>
             {
                 using (var d = new OpenFileDialog { Filter = "Google JSON (*.json)|*.json" })
                 {
@@ -1053,7 +1053,7 @@ namespace Technoscope
                     catch (Exception ex) { Uyar(ex.Message); }
                 }
             }));
-            p.Controls.Add(Dugme("YouTube'a bağlan", 200, 86, 180, () =>
+            p.Controls.Add(Dugme("YouTube'a Bağlan", 200, 86, 180, () =>
             {
                 var a = depo.Ayar;
                 if (a.YtKimlik == "") { Uyar("Önce JSON dosyasını seçin."); return; }
@@ -1065,7 +1065,7 @@ namespace Technoscope
                     listeler = YouTube.Listeler(a);
                 }, () => { depo.Kaydet(); Durumlar(); SeciliyiGoster(); });
             }));
-            p.Controls.Add(Dugme("Bağlantıyı kaldır", 388, 86, 150, () =>
+            p.Controls.Add(Dugme("Bağlantıyı Kaldır", 388, 86, 150, () =>
             {
                 if (!Sor("YouTube bağlantısı bu bilgisayardan silinsin mi?")) return;
                 var a = depo.Ayar; a.YtYenileme = ""; a.YtKanal = ""; YouTube.Unut(); listeler.Clear();
@@ -1095,7 +1095,7 @@ namespace Technoscope
             Yazi(p, "Erişim Jetonu (Access Token)", 12, 118);
             txtJeton = new TextBox { Location = new Point(230, 115), Size = new Size(420, 26), UseSystemPasswordChar = true };
             p.Controls.AddRange(new Control[] { txtApp, txtGizli, txtJeton });
-            p.Controls.Add(Dugme("Facebook'a bağlan", 230, 152, 180, () =>
+            p.Controls.Add(Dugme("Facebook'a Bağlan", 230, 152, 180, () =>
             {
                 string id = txtApp.Text.Trim(), g = txtGizli.Text.Trim(), j = txtJeton.Text.Trim();
                 if (id == "" || g == "" || j == "" || !id.All(char.IsDigit)) { Uyar("Üç kutuyu da doldurun. Uygulama Kimliği yalnız rakamdır."); return; }
@@ -1127,7 +1127,7 @@ namespace Technoscope
         void Durumlar()
         {
             var a = depo.Ayar;
-            if (lblYt != null) lblYt.Text = a.YtYenileme != "" ? "✓ Bağlı: " + a.YtKanal : a.YtKimlik != "" ? "JSON dosyası alındı. Şimdi \"YouTube'a bağlan\"a basın." : "Bağlı değil.";
+            if (lblYt != null) lblYt.Text = a.YtYenileme != "" ? "✓ Bağlı: " + a.YtKanal : a.YtKimlik != "" ? "JSON dosyası alındı. Şimdi \"YouTube'a Bağlan\"a basın." : "Bağlı değil.";
             if (lblFb != null)
             {
                 var adlar = a.Sekmeler.Select(x => depo.Sayfa(depo.SekmeSayfasi(x))).Where(x => x != null).Select(x => x.Ad).Distinct().ToList();
@@ -1138,7 +1138,7 @@ namespace Technoscope
             {
                 for (int i = 0; i < liste.Columns.Count; i++)
                 {
-                    if (i >= 2) { int p = Sutunlar[i - 2]; liste.Columns[i].Text = depo.Ad(p) + " yayın"; }
+                    if (i >= 2) { int p = Sutunlar[i - 2]; liste.Columns[i].Text = depo.Ad(p) + " Tarihi"; }
                 }
                 SutunlariAyarla();
                 foreach (ListViewItem it in liste.Items) Satir(it);
@@ -1330,6 +1330,14 @@ namespace Technoscope
                                 if (v.Isler[p].Durum != Durum.Tamam || !alinan[p].TryGetValue(v, out t)) continue;
                                 v.Isler[p].Yayin = t; yazilan.Add(v);
                             }
+                    // YouTube ve Facebook aynı tarihteyse yayın tarihi o olur
+                    lock (depo.Kilit)
+                        foreach (var v in yazilan)
+                        {
+                            var y = v.Isler[0]; var f_ = v.Isler[1];
+                            if (y.Durum == Durum.Tamam && f_.Durum == Durum.Tamam && y.Yayin != null && f_.Yayin != null && Math.Abs((y.Yayin.Value - f_.Yayin.Value).TotalMinutes) < 1)
+                                v.Zaman = y.Yayin.Value;
+                        }
                     depo.Kaydet();
                     foreach (ListViewItem it in liste.Items) Satir(it);
                     return yazilan.Count;
@@ -1440,7 +1448,7 @@ namespace Technoscope
             Hide();
             if (tepsi != null) return;
             var menu = new ContextMenuStrip();
-            menu.Items.Add("Programı aç", null, (o, e) => AnaGoster());
+            menu.Items.Add("Programı Aç", null, (o, e) => AnaGoster());
             menu.Items.Add("Çıkış", null, (o, e) => { AnaGoster(); cikiliyor = true; Close(); });
             tepsi = new NotifyIcon { Icon = Icon ?? SystemIcons.Application, Text = Baslik, ContextMenuStrip = menu, Visible = true };
             tepsi.MouseClick += (o, e) => { if (e.Button == MouseButtons.Left) AnaGoster(); };

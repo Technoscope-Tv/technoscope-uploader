@@ -589,7 +589,7 @@ namespace Technoscope
             header.Controls.Add(lnkGit);
             lnkGit.Left = lnkMail.Right + 4;
             // Diğer Technoscope programlarındaki gibi: İletişim'in solunda
-            var lnkDenetle = new LinkLabel { Text = Dil.T("Güncellemeleri denetle", "Check for updates", "Nach Updates suchen"), AutoSize = true, Location = new Point(x0, 88), BackColor = Koyu, LinkColor = AcikMavi, ActiveLinkColor = Color.White, LinkBehavior = LinkBehavior.HoverUnderline, Font = new Font("Segoe UI", 9f) };
+            var lnkDenetle = new LinkLabel { Text = Dil.T("Güncellemeleri Denetle", "Check for updates", "Nach Updates suchen"), AutoSize = true, Location = new Point(x0, 88), BackColor = Koyu, LinkColor = AcikMavi, ActiveLinkColor = Color.White, LinkBehavior = LinkBehavior.HoverUnderline, Font = new Font("Segoe UI", 9f) };
             lnkDenetle.LinkClicked += (o, e) => Guncelleme.Denetle(this, lnkDenetle, Baslik);
             header.Controls.Add(lnkDenetle);
             lnkDenetle.Left = x0 - lnkDenetle.PreferredWidth - 14;
