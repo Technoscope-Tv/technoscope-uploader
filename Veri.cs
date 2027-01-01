@@ -514,6 +514,19 @@ namespace Technoscope
     // ================= Platformda zaten olanlar =================
     public static class Yuklu
     {
+        static bool Ayni(DateTime a, DateTime b) { return Math.Abs((a - b).TotalMinutes) < 1; }
+
+        // Platformda değiştirilen tarih. Programdakinden farklı olan alınır; iki platform da farklı ve
+        // birbirinden de farklıysa seçilmez (celiski)
+        public static DateTime? YeniTarih(Video v, DateTime? youtube, DateTime? facebook, out bool celiski)
+        {
+            celiski = false;
+            var farkli = new[] { youtube, facebook }.Where(t => t != null && !(v.TarihVar && Ayni(t.Value, v.Zaman))).Select(t => t.Value).ToList();
+            if (farkli.Count == 0) return null;
+            if (farkli.Count == 2 && !Ayni(farkli[0], farkli[1])) { celiski = true; return null; }
+            return farkli[0];
+        }
+
         // Başlık, dosya adı ya da (Facebook / Instagram'da) yazı aynıysa o video zaten yüklüdür
         public static PlatformVideo Bul(Video v, int p, List<PlatformVideo> l)
         {

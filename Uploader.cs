@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("YouTube, Facebook ve Instagram video yükleyici")]
-[assembly: AssemblyVersion("15.0.0.0")]
-[assembly: AssemblyFileVersion("15.0.0.0")]
+[assembly: AssemblyVersion("16.0.0.0")]
+[assembly: AssemblyFileVersion("16.0.0.0")]
 
 namespace Technoscope
 {
@@ -1257,6 +1257,7 @@ namespace Technoscope
             var sayfaKimlik = new[] { "", s1, s1 };
             var bulunan = new List<Tuple<Video, int, PlatformVideo>>();
             var hatalar = new List<string>();
+            var ytTarih = new Dictionary<Video, DateTime>(); var fbTarih = new Dictionary<Video, DateTime>();
             ArkaPlan("Platformlardaki videolar alınıyor…", () =>
             {
                 var kaynaklar = new List<KeyValuePair<int, Func<List<PlatformVideo>>>>();
@@ -1277,13 +1278,62 @@ namespace Technoscope
                         }
                     }
                     catch (Exception ex) { hatalar.Add(depo.Ad(k.Key) + ": " + ex.Message); }
+
+                // Platformdaki yayın tarihleri: yüklü olanların ve şimdi bulunanların
+                Func<Video, int, string> kimlik = (v, p) =>
+                {
+                    var s = v.Isler[p];
+                    if (s.Durum == Durum.Tamam) return s.VideoId;
+                    var b = bulunan.FirstOrDefault(x => x.Item1 == v && x.Item2 == p);
+                    return b == null ? "" : b.Item3.Id;
+                };
+                if (a.YtYenileme != "")
+                    try
+                    {
+                        var idler = videolar.Select(v => kimlik(v, 0)).Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
+                        var t = YouTube.Tarihler(a, idler);
+                        foreach (var v in videolar) { DateTime z; var id = kimlik(v, 0); if (!string.IsNullOrEmpty(id) && t.TryGetValue(id, out z)) ytTarih[v] = z; }
+                    }
+                    catch (Exception ex) { hatalar.Add("YouTube tarihleri: " + ex.Message); }
+                foreach (var v in videolar)
+                {
+                    var id = kimlik(v, 1);
+                    if (string.IsNullOrEmpty(id)) continue;
+                    var sayfa = v.Isler[1].Durum == Durum.Tamam && v.Isler[1].Sayfa != "" ? depo.Sayfa(v.Isler[1].Sayfa) : null;
+                    var jeton = sayfa != null ? sayfa.Jeton : j1;
+                    if (jeton == "") continue;
+                    try { var t = Meta.Tarih(id, jeton); if (t != null) fbTarih[v] = t.Value; }
+                    catch (Exception ex) { hatalar.Add("Facebook tarihleri: " + ex.Message); break; }
+                }
             }, () =>
             {
                 if (hatalar.Count > 0) Uyar("Kontrol edilemeyenler:\n" + string.Join("\n", hatalar));
-                if (bulunan.Count == 0) { AltDurum("Platformlarda bu videolardan bulunamadı.", Metin); return; }
-                var sb = new StringBuilder("Bunlar zaten yüklü görünüyor. İşaretlenirse bir daha gönderilmez.\r\n\r\n");
-                foreach (var g in bulunan.GroupBy(b => b.Item1))
-                    sb.AppendLine("● " + Path.GetFileName(g.Key.Dosya) + " — " + string.Join(", ", g.Select(b => depo.Ad(b.Item2))));
+                var tarihler = new List<KeyValuePair<Video, DateTime>>();
+                var degisen = new List<string>(); var celisen = new List<string>();
+                const string bicim = "dd.MM.yyyy HH:mm";
+                foreach (var v in videolar)
+                {
+                    DateTime y, f_; DateTime? yt = ytTarih.TryGetValue(v, out y) ? y : (DateTime?)null, fb = fbTarih.TryGetValue(v, out f_) ? f_ : (DateTime?)null;
+                    bool celiski;
+                    var yeni = Yuklu.YeniTarih(v, yt, fb, out celiski);
+                    string ad = "● " + Path.GetFileName(v.Dosya) + ": ";
+                    if (celiski) celisen.Add(ad + "YouTube " + yt.Value.ToString(bicim) + " · Facebook " + fb.Value.ToString(bicim));
+                    if (yeni == null || v.Isler.Any(s => s.Durum == Durum.Yukleniyor)) continue;
+                    tarihler.Add(new KeyValuePair<Video, DateTime>(v, yeni.Value));
+                    var eski = fb != null && Math.Abs((fb.Value - yeni.Value).TotalMinutes) >= 1 ? "  (Facebook'ta hâlâ " + fb.Value.ToString(bicim) + ")" : "";
+                    degisen.Add(ad + (v.TarihVar ? v.Zaman.ToString(bicim) : "—") + " → " + yeni.Value.ToString(bicim) + eski);
+                }
+                if (bulunan.Count == 0 && degisen.Count == 0 && celisen.Count == 0) { AltDurum("Yeni yüklü video ya da farklı tarih bulunamadı.", Metin); return; }
+                var sb = new StringBuilder();
+                if (bulunan.Count > 0)
+                {
+                    sb.Append("Bunlar zaten yüklü görünüyor. İşaretlenirse bir daha gönderilmez.\r\n\r\n");
+                    foreach (var g in bulunan.GroupBy(b => b.Item1))
+                        sb.AppendLine("● " + Path.GetFileName(g.Key.Dosya) + " — " + string.Join(", ", g.Select(b => depo.Ad(b.Item2))));
+                    sb.AppendLine();
+                }
+                if (degisen.Count > 0) sb.Append("Tarihi platformda farklı. İşaretlenirse programdaki tarih değişir (platformda bir şey değişmez).\r\n\r\n" + string.Join("\r\n", degisen) + "\r\n\r\n");
+                if (celisen.Count > 0) sb.Append("YouTube ve Facebook'ta ayrı tarihler var; programdaki tarih değiştirilmez.\r\n\r\n" + string.Join("\r\n", celisen));
                 using (var f = Pencere("Yüklü olanlar", sb.ToString()))
                 {
                     var tamam = Dugme("İşaretle", 392, 474, 110, () => { }); tamam.DialogResult = DialogResult.OK;
@@ -1300,10 +1350,11 @@ namespace Technoscope
                         v.Isler[p] = new Is { Durum = Durum.Tamam, Yuzde = 100, VideoId = b.Item3.Id, Sayfa = sayfaKimlik[p], Not = "Platformda zaten var" };
                         depo.Gecmis.Add(new Gecmis { Parmak = v.Parmak, Platform = Depo.Anahtar(p, sayfaKimlik[p]), VideoId = b.Item3.Id, Tarih = DateTime.Now });
                     }
+                lock (depo.Kilit) foreach (var t in tarihler) t.Key.Zaman = t.Value;
                 depo.Kaydet();
                 foreach (ListViewItem it in liste.Items) Satir(it);
                 SeciliyiGoster();
-                AltDurum(bulunan.Count + " kayıt yüklü olarak işaretlendi.", Tema.Yesil);
+                AltDurum(bulunan.Count + " kayıt yüklü olarak işaretlendi, " + tarihler.Count + " tarih güncellendi.", Tema.Yesil);
             });
         }
 

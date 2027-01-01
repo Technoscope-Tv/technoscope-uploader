@@ -47,8 +47,8 @@ namespace Technoscope
                 }
             }
             else if (yol.EndsWith("/playlistItems")) j = "{\"id\":\"x\"}";
-            else if (yol.EndsWith("/yt/videos")) j = "{\"items\":[{\"status\":{\"privacyStatus\":\"private\",\"embeddable\":true}}]}";
-            else if (yol.EndsWith("/fb9")) j = "{\"published\":false,\"success\":true}";
+            else if (yol.EndsWith("/yt/videos")) j = "{\"items\":[{\"id\":\"yt9\",\"status\":{\"privacyStatus\":\"private\",\"embeddable\":true,\"publishAt\":\"2027-03-01T12:00:00Z\"}}]}";
+            else if (yol.EndsWith("/fb9")) j = "{\"published\":false,\"success\":true,\"scheduled_publish_time\":\"2027-03-02T12:00:00+0000\"}";
             else if (yol.EndsWith("/playlists")) j = "{\"items\":[{\"id\":\"PL1\",\"snippet\":{\"title\":\"Dersler\"}}]}";
             else if (yol.EndsWith("/oauth/access_token")) j = "{\"access_token\":\"uzun\"}";
             else if (yol.EndsWith("/me/accounts")) j = "{\"data\":[{\"id\":\"55\",\"name\":\"Sayfa\",\"access_token\":\"sj\",\"instagram_business_account\":{\"id\":\"77\",\"username\":\"ig\"}}]}";
@@ -185,6 +185,17 @@ namespace Technoscope
             YouTube.TarihGuncelle(a, "yt9", new DateTime(2027, 3, 1, 12, 0, 0, DateTimeKind.Utc));
             var put = s.Bul("PUT /yt/videos");
             Kontrol(put.Contains("2027-03-01T12:00:00Z") && put.Contains("private") && put.Contains("embeddable"), "YouTube tarihi güncelleniyor, diğer ayarlar korunuyor");
+
+            // Platformdaki tarihi geri okuma
+            var mart1 = new DateTime(2027, 3, 1, 12, 0, 0, DateTimeKind.Utc).ToLocalTime();
+            DateTime okunan;
+            Kontrol(YouTube.Tarihler(a, new List<string> { "yt9" }).TryGetValue("yt9", out okunan) && okunan == mart1, "YouTube'daki tarih okunuyor");
+            Kontrol(Meta.Tarih("fb9", Gizle.Sakla("sj")) == mart1.AddDays(1) && PlatformTarihi.Oku("1803902400") == mart1, "Facebook'taki tarih okunuyor");
+            bool celiski;
+            var tv = new Video { Zaman = mart1 };
+            Kontrol(Yuklu.YeniTarih(tv, mart1.AddDays(5), mart1, out celiski) == mart1.AddDays(5) && !celiski
+                && Yuklu.YeniTarih(tv, mart1.AddDays(5), mart1.AddDays(6), out celiski) == null && celiski
+                && Yuklu.YeniTarih(tv, mart1, null, out celiski) == null && !celiski, "Değişen tarih seçiliyor, çelişki değiştirilmiyor");
 
             // Sekmeler
             var st = Path.Combine(k, "sekme"); var ds = new Depo(st);

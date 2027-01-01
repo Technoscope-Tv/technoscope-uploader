@@ -334,6 +334,24 @@ namespace Technoscope
             return l;
         }
 
+        // YouTube'daki yayın tarihleri: planlanmışsa planlanan, yayındaysa yayınlandığı saat
+        public static Dictionary<string, DateTime> Tarihler(Ayar a, List<string> kimlikler)
+        {
+            var l = new Dictionary<string, DateTime>();
+            for (int i = 0; i < kimlikler.Count; i += 50)
+            {
+                var v = Http.Gonder("GET", Api + "/videos?part=status,snippet&id=" + string.Join(",", kimlikler.Skip(i).Take(50)), Yetkili(a)).Kontrol().Veri;
+                foreach (var o in Json.Dizi(v, "items"))
+                {
+                    var gizlilik = Json.Yazi(o, "status.privacyStatus");
+                    var t = PlatformTarihi.Oku(gizlilik == "private" ? Json.Yazi(o, "status.publishAt") : gizlilik == "public" ? Json.Yazi(o, "snippet.publishedAt") : null);
+                    var id = Json.Yazi(o, "id");
+                    if (t != null && id != null) l[id] = t.Value;
+                }
+            }
+            return l;
+        }
+
         // Yüklenmiş, henüz yayınlanmamış videonun planlanan tarihi
         public static void TarihGuncelle(Ayar a, string id, DateTime zaman)
         {
@@ -403,6 +421,14 @@ namespace Technoscope
         public static List<PlatformVideo> InstagramVideolari(string igId, string sayfaJeton)
         {
             return Sayfalarda(Api + "/" + igId + "/media?" + Http.Form("fields", "id,caption", "limit", "100", "access_token", Gizle.Ac(sayfaJeton)), "title", "caption");
+        }
+
+        // Planlanmış, henüz yayınlanmamış videonun Facebook'taki tarihi
+        public static DateTime? Tarih(string videoId, string sayfaJeton)
+        {
+            var v = Http.Gonder("GET", Api + "/" + videoId + "?" + Http.Form("fields", "published,scheduled_publish_time", "access_token", Gizle.Ac(sayfaJeton))).Kontrol().Veri;
+            if (string.Equals(Json.Yazi(v, "published"), "true", StringComparison.OrdinalIgnoreCase)) return null;
+            return PlatformTarihi.Oku(Json.Yazi(v, "scheduled_publish_time"));
         }
 
         public static bool PlanHatasi(string h)
@@ -513,6 +539,19 @@ namespace Technoscope
             var id = Json.Yazi(y.Kontrol().Veri, "id");
             yuzde(100);
             return id;
+        }
+    }
+
+    public static class PlatformTarihi
+    {
+        // "2027-01-05T17:00:00Z", "...+0000" ya da Unix saniyesi → bu bilgisayarın saati
+        public static DateTime? Oku(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return null;
+            long unix;
+            if (long.TryParse(s, out unix)) return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(unix).ToLocalTime();
+            DateTimeOffset t;
+            return DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out t) ? t.LocalDateTime : (DateTime?)null;
         }
     }
 
