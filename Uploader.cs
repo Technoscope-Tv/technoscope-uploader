@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("YouTube, Facebook ve Instagram video yükleyici")]
-[assembly: AssemblyVersion("19.0.0.0")]
-[assembly: AssemblyFileVersion("19.0.0.0")]
+[assembly: AssemblyVersion("20.0.0.0")]
+[assembly: AssemblyFileVersion("20.0.0.0")]
 
 namespace Technoscope
 {
@@ -1305,7 +1305,12 @@ namespace Technoscope
                     var jeton = sayfa != null ? sayfa.Jeton : j1;
                     if (jeton == "") continue;
                     try { var t = Meta.Tarih(id, jeton); if (t != null) fbTarih[v] = t.Value; }
-                    catch (Exception ex) { hatalar.Add("Facebook tarihleri: " + ex.Message); break; }
+                    // Bir videoda hata olsa da kalanlar kontrol edilir
+                    catch (Exception ex)
+                    {
+                        var h = Meta.Bulunamadi(ex.Message) ? "Facebook'ta bulunamadı: " + Path.GetFileName(v.Dosya) : "Facebook tarihleri: " + ex.Message;
+                        if (!hatalar.Contains(h)) hatalar.Add(h);
+                    }
                 }
                 foreach (var v in videolar)
                 {

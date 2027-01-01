@@ -431,6 +431,8 @@ namespace Technoscope
             return PlatformTarihi.Oku(Json.Yazi(v, "scheduled_publish_time"));
         }
 
+        public static bool Bulunamadi(string h) { return (h ?? "").Contains("does not exist"); }
+
         public static DateTime? InstagramTarih(string id, string sayfaJeton)
         {
             var v = Http.Gonder("GET", Api + "/" + id + "?" + Http.Form("fields", "timestamp", "access_token", Gizle.Ac(sayfaJeton))).Kontrol().Veri;

@@ -191,6 +191,7 @@ namespace Technoscope
             DateTime okunan;
             Kontrol(YouTube.Tarihler(a, new List<string> { "yt9" }).TryGetValue("yt9", out okunan) && okunan == mart1, "YouTube'daki tarih okunuyor");
             Kontrol(Meta.Tarih("fb9", Gizle.Sakla("sj")) == mart1.AddDays(1) && PlatformTarihi.Oku("1803902400") == mart1, "Facebook'taki tarih okunuyor");
+            Kontrol(Meta.Bulunamadi("(400) Unsupported get request. Object with ID '1' does not exist") && !Meta.Bulunamadi("(400) Invalid OAuth access token"), "Facebook'ta bulunamayan video ayırt ediliyor");
             d.Kaydet();
             Kontrol(new Depo(Path.Combine(k, "depo")).Videolar[0].Isler[0].Yayin == v.Isler[0].Yayin && v.Isler[0].Yayin != null, "Platform tarihi saklanıyor");
 
