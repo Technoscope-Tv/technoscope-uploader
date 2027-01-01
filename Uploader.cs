@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("YouTube, Facebook ve Instagram video yükleyici")]
-[assembly: AssemblyVersion("16.0.0.0")]
-[assembly: AssemblyFileVersion("16.0.0.0")]
+[assembly: AssemblyVersion("17.0.0.0")]
+[assembly: AssemblyFileVersion("17.0.0.0")]
 
 namespace Technoscope
 {
@@ -1320,8 +1320,10 @@ namespace Technoscope
                     if (celiski) celisen.Add(ad + "YouTube " + yt.Value.ToString(bicim) + " · Facebook " + fb.Value.ToString(bicim));
                     if (yeni == null || v.Isler.Any(s => s.Durum == Durum.Yukleniyor)) continue;
                     tarihler.Add(new KeyValuePair<Video, DateTime>(v, yeni.Value));
-                    var eski = fb != null && Math.Abs((fb.Value - yeni.Value).TotalMinutes) >= 1 ? "  (Facebook'ta hâlâ " + fb.Value.ToString(bicim) + ")" : "";
-                    degisen.Add(ad + (v.TarihVar ? v.Zaman.ToString(bicim) : "—") + " → " + yeni.Value.ToString(bicim) + eski);
+                    var platformlar = new List<string>();
+                    if (yt != null) platformlar.Add("YouTube: " + yt.Value.ToString(bicim));
+                    if (fb != null) platformlar.Add("Facebook: " + fb.Value.ToString(bicim));
+                    degisen.Add(ad + (v.TarihVar ? v.Zaman.ToString(bicim) : "—") + " → " + yeni.Value.ToString(bicim) + "\r\n      " + string.Join(" · ", platformlar));
                 }
                 if (bulunan.Count == 0 && degisen.Count == 0 && celisen.Count == 0) { AltDurum("Yeni yüklü video ya da farklı tarih bulunamadı.", Metin); return; }
                 var sb = new StringBuilder();
