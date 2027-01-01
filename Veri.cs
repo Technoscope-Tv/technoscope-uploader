@@ -23,7 +23,7 @@ namespace Technoscope
     public class Video
     {
         public string Dosya = "", Baslik = "", Aciklama = "", ListeId = "", Parmak = "";
-        public string Preset = "";   // hangi listede ("" = adsız)
+        public string Preset = "";   // hangi sekmede
         public DateTime Zaman = TarihYok;
         public bool Yt, Fb, Ig, Fb2;
         // 0 YouTube, 1 Facebook 1. Sayfa, 2 Instagram, 3 Facebook 2. Sayfa
@@ -47,6 +47,7 @@ namespace Technoscope
         public Dictionary<string, SayfaBilgi> Sayfalar = new Dictionary<string, SayfaBilgi>();   // sıradaki videolar kendi Sayfasına gider
         public string Preset = "";
         public Dictionary<string, PresetBilgi> Presetler = new Dictionary<string, PresetBilgi>();
+        public List<string> Sekmeler = new List<string>();
         public string FbSayfa2Id = "", FbSayfa2Ad = "", FbSayfa2Jeton = "";
         public string Tema = "";
         public bool Tepsi, SaatYaninda;
@@ -96,6 +97,7 @@ namespace Technoscope
             foreach (var g in Gecmis) { g.Tarih = Yerel(g.Tarih); if (g.Platform == "Facebook") g.Platform = "Facebook:" + Ayar.FbSayfaId; }
             Ayar.FbTarih = Yerel(Ayar.FbTarih);
             SayfalariHatirla();
+            SekmeleriHazirla();
         }
 
         static DateTime Yerel(DateTime d) { return d.Kind == DateTimeKind.Utc ? d.ToLocalTime() : d; }
@@ -135,6 +137,12 @@ namespace Technoscope
         }
 
         // Ekranda görünen ad
+        public string Ad(int p, string sayfa)
+        {
+            var s = (p == 1 || p == 3) && Ayar.FbSayfa2Id != "" && sayfa != "" ? Sayfa(sayfa) : null;
+            return s == null ? Ad(p) : s.Ad;
+        }
+
         public string Ad(int p)
         {
             if (p == 0) return "YouTube";
@@ -147,7 +155,7 @@ namespace Technoscope
         public string Anahtar(int p) { return Anahtar(p, p == 3 ? Ayar.FbSayfa2Id : Ayar.FbSayfaId); }
         public static string Anahtar(int p, string sayfa) { return p == 1 || p == 3 ? "Facebook:" + sayfa : p == 0 ? "YouTube" : "Instagram"; }
 
-        // Seçili Sayfaların bilgileri saklanır: preset değişse de sıradaki videolar doğru Sayfaya gider
+        // Seçili Sayfaların bilgileri saklanır: sekme değişse de sıradaki videolar doğru Sayfaya gider
         public void SayfalariHatirla()
         {
             var a = Ayar;
@@ -165,18 +173,55 @@ namespace Technoscope
             return Ayar.Sayfalar.TryGetValue(kimlik, out s) ? s : null;
         }
 
-        // ---- Preset: her preset ayrı bir liste ve Facebook Sayfa seçimi ----
-        public void PresetKaydet(string ad)
+        // ---- Sekmeler: her sekme (Video.Preset) ayrı bir liste ve Facebook Sayfa seçimi ----
+        static string BosAd(List<string> adlar)
+        {
+            int n = 1;
+            while (adlar.Contains("Yükleme " + n)) n++;
+            return "Yükleme " + n;
+        }
+
+        // Eski liste ve preset'ler sekme olur; en az iki sekme bulunur
+        void SekmeleriHazirla()
+        {
+            var a = Ayar;
+            var adlar = a.Sekmeler.Concat(a.Presetler.Keys).Concat(Videolar.Select(v => v.Preset)).Concat(new[] { a.Preset }).Distinct().ToList();
+            if (adlar.Contains(""))
+            {
+                if (adlar.Count == 1 || Videolar.Any(v => v.Preset == "")) { var yeni = BosAd(adlar); Degistir("", yeni); adlar[adlar.IndexOf("")] = yeni; }
+                else adlar.Remove("");
+            }
+            while (adlar.Count < 2) adlar.Add(BosAd(adlar));
+            a.Sekmeler = adlar;
+            if (!adlar.Contains(a.Preset)) PresetAc(adlar[0]);
+            a.Presetler.Remove("");
+        }
+
+        void Degistir(string eski, string yeni)
+        {
+            foreach (var v in Videolar) if (v.Preset == eski) v.Preset = yeni;
+            PresetBilgi b;
+            if (Ayar.Presetler.TryGetValue(eski, out b)) { Ayar.Presetler.Remove(eski); Ayar.Presetler[yeni] = b; }
+            if (Ayar.Preset == eski) Ayar.Preset = yeni;
+        }
+
+        // false: bu adda başka sekme var
+        public bool SekmeAdi(string eski, string yeni)
         {
             lock (Kilit)
             {
-                var eski = Ayar.Preset;
-                // Aynı adla başka liste varsa silinmez, birleşir
-                foreach (var v in Videolar) if (v.Preset == eski) v.Preset = ad;
-                if (eski != ad) Ayar.Presetler.Remove(eski);
-                Ayar.Preset = ad;
-                Ayar.Presetler[ad] = new PresetBilgi { Sayfa1 = Ayar.FbSayfaId, Sayfa2 = Ayar.FbSayfa2Id };
+                if (eski == yeni) return true;
+                int i = Ayar.Sekmeler.IndexOf(eski);
+                if (i < 0 || yeni == "" || Ayar.Sekmeler.Contains(yeni)) return false;
+                Degistir(eski, yeni);
+                Ayar.Sekmeler[i] = yeni;
+                return true;
             }
+        }
+
+        public string SekmeEkle()
+        {
+            lock (Kilit) { var ad = BosAd(Ayar.Sekmeler); Ayar.Sekmeler.Add(ad); return ad; }
         }
 
         public void PresetAc(string ad)

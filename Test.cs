@@ -186,15 +186,25 @@ namespace Technoscope
             var put = s.Bul("PUT /yt/videos");
             Kontrol(put.Contains("2027-03-01T12:00:00Z") && put.Contains("private") && put.Contains("embeddable"), "YouTube tarihi güncelleniyor, diğer ayarlar korunuyor");
 
-            // Preset
-            d.PresetKaydet("Almanca");
-            d.PresetAc("");
-            a.FbSayfaId = "56"; a.FbSayfaJeton = Gizle.Sakla("sj2"); a.FbSayfa2Id = ""; d.PresetKaydet("Türkçe");
+            // Sekmeler
+            Kontrol(string.Join(",", d.Ayar.Sekmeler) == "Yükleme 1,Yükleme 2" && d.Ayar.Preset == "Yükleme 1", "İlk açılışta Yükleme 1 ve 2 " + string.Join(",", d.Ayar.Sekmeler));
+            foreach (var vv in d.Videolar) vv.Preset = d.Ayar.Preset;
+            Kontrol(d.SekmeAdi("Yükleme 1", "Almanca") && !d.SekmeAdi("Almanca", "Yükleme 2") && v.Preset == "Almanca", "Sekme adı değişiyor, aynı ad iki kez olmuyor");
+            d.PresetAc("Yükleme 2");
+            a.FbSayfaId = "56"; a.FbSayfaJeton = Gizle.Sakla("sj2"); a.FbSayfa2Id = ""; d.SekmeAdi("Yükleme 2", "Türkçe");
             d.PresetAc("Almanca");
-            Kontrol(a.FbSayfaId == "55" && a.FbSayfa2Id == "56" && v.Preset == "Almanca", "Preset: liste ve Sayfa seçimi geri geliyor");
+            Kontrol(a.FbSayfaId == "55" && a.FbSayfa2Id == "56" && v.Preset == "Almanca", "Sekme: liste ve Sayfa seçimi geri geliyor");
+            Kontrol(d.SekmeEkle() == "Yükleme 1" && d.Ayar.Sekmeler.Count == 3, "+ ile yeni sekme");
             var bekleyen = new Video { Dosya = dosya, Zaman = DateTime.Now.AddDays(2), Fb = true, Preset = "Türkçe", Parmak = "x" };
             bekleyen.Isler[1] = new Is { Durum = Durum.Sirada, Sayfa = "56" }; d.Videolar.Add(bekleyen);
-            Kontrol(g.Tur() && bekleyen.Isler[1].Durum == Durum.Tamam, "Kapalı preset'teki video kendi Sayfasına gidiyor " + bekleyen.Isler[1].Not);
+            Kontrol(g.Tur() && bekleyen.Isler[1].Durum == Durum.Tamam, "Kapalı sekmedeki video kendi Sayfasına gidiyor " + bekleyen.Isler[1].Not);
+
+            // v12 listesi ve preset'leri sekme oluyor
+            var es = Path.Combine(k, "v12"); Directory.CreateDirectory(es);
+            File.WriteAllText(Path.Combine(es, "liste.json"), "[{\"Dosya\":\"a.mp4\"},{\"Dosya\":\"b.mp4\",\"Preset\":\"Almanca\"}]");
+            File.WriteAllText(Path.Combine(es, "ayar.json"), "{\"Presetler\":{\"Almanca\":{}}}");
+            var d12 = new Depo(es);
+            Kontrol(string.Join(",", d12.Ayar.Sekmeler) == "Almanca,Yükleme 1" && d12.Videolar[0].Preset == "Yükleme 1" && d12.Ayar.Preset == "Yükleme 1" && d12.Videolar[1].Preset == "Almanca", "Eski liste ve preset sekme oluyor " + string.Join(",", d12.Ayar.Sekmeler));
 
             // Platformda zaten olanlar
             var pl = new List<PlatformVideo> { new PlatformVideo { Id = "1", Baslik = "Ders – Teil 10" }, new PlatformVideo { Id = "2", Dosya = "Ders 1.mov" } };

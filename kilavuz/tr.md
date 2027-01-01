@@ -7,8 +7,8 @@
 4. "Seçilenleri gönder": kutusu işaretli ve henüz gönderilmemiş bütün videolar gider (önce kaç video olduğu sorulur).
 5. Birden çok videoyu Shift ile (hepsini Ctrl+A ile) seçince platform kutuları ve oynatma listesi hepsine uygulanır.
 
-## Preset
-"Preset kaydet" açık listeye ad verir (ör. Almanca); liste, tarihler, işaretler ve Facebook Sayfa seçimi saklanır. "Preset aç" ile kaldığınız yerden devam edersiniz. Kapalı preset'te sırada bekleyen videolar da program açıkken gönderilir.
+## Sekmeler
+Listenin üstündeki her sekmenin (Yükleme 1, Yükleme 2) kendi video listesi ve Facebook Sayfa seçimi vardır. Adını değiştirmek için sekmeye çift tıklayın; "+" yeni sekme ekler. Başka sekmede sırada bekleyen videolar da program açıkken gönderilir; bir sekme yüklenirken diğerinde çalışabilirsiniz. "Seçilenleri gönder" yalnız açık sekmeyi gönderir; "Yüklemeyi durdur" bütün sekmeleri durdurur.
 
 ## Yüklüleri kontrol et
 YouTube, Facebook ve Instagram'daki videolarınızla başlık / dosya adı / yazı karşılaştırılır. Onaylarsanız bulunanlar "yüklü" işaretlenir. Facebook'ta planlanmış, henüz yayınlanmamış videolar listede çıkmayabilir.
