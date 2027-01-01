@@ -5,7 +5,7 @@
 2. Videoyu seçin: başlık, açıklama, tarih (kutuyu işaretleyin), saat, platform (iki Facebook Sayfası seçtiyseniz her biri ayrı kutu) ve YouTube oynatma listesi.
 3. İsterseniz "Word'den açıklama al" ve "Excel'den tarih al" (aşağıda). Aktarmadan önce ne yazılacağı gösterilir.
 4. "Seçilenleri gönder": kutusu işaretli ve henüz gönderilmemiş bütün videolar gider (önce kaç video olduğu sorulur).
-5. Birden çok videoyu Shift ile seçince platform kutuları ve oynatma listesi hepsine uygulanır.
+5. Birden çok videoyu Shift ile (hepsini Ctrl+A ile) seçince platform kutuları ve oynatma listesi hepsine uygulanır.
 
 ## Preset
 "Preset kaydet" açık listeye ad verir (ör. Almanca); liste, tarihler, işaretler ve Facebook Sayfa seçimi saklanır. "Preset aç" ile kaldığınız yerden devam edersiniz. Kapalı preset'te sırada bekleyen videolar da program açıkken gönderilir.
@@ -22,6 +22,9 @@ Yükleme sürerken başka videolarla çalışabilirsiniz.
 
 ## Yüklemeyi durdur
 Yükleme sürerken ya da sırada video varken altta çıkar. Süren yüklemeyi keser, sıradakileri iptal eder; kutu işaretleri kalır.
+
+## Excel'den tarih
+Sayfa ve başlangıç satırından sonra tablo açılır: "Bölüm 01" → "1. Bölüm" gibi numaraya göre eşleşir; kutudan değiştirin ya da "(boş)" seçin. Yüklenmiş ve "Kontrol et" videoların tarihi de düzelir; platformdaki tarih için "Tarihi güncelle"ye basın.
 
 ## Tarihi güncelle
 Yüklenmiş, henüz yayınlanmamış videoyu seçip tarih ya da saati değiştirin, "Tarihi güncelle"ye basın; YouTube ve Facebook'taki planlanan tarih değişir.

@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("YouTube, Facebook ve Instagram video yükleyici")]
-[assembly: AssemblyVersion("10.0.0.0")]
-[assembly: AssemblyFileVersion("10.0.0.0")]
+[assembly: AssemblyVersion("11.0.0.0")]
+[assembly: AssemblyFileVersion("11.0.0.0")]
 
 namespace Technoscope
 {
@@ -346,6 +346,7 @@ namespace Technoscope
             liste = new ListView { Location = new Point(0, 40), Size = new Size(556, 362), View = View.Details, FullRowSelect = true, MultiSelect = true, HideSelection = false, ShowItemToolTips = true };
             liste.Columns.Add("Video", 190); liste.Columns.Add("Tarih", 104);
             foreach (var n in Sutunlar) liste.Columns.Add(depo.Ad(n), 85);
+            liste.KeyDown += (o, e) => { if (e.Control && e.KeyCode == Keys.A) { foreach (ListViewItem it in liste.Items) it.Selected = true; e.Handled = e.SuppressKeyPress = true; } };
             liste.SelectedIndexChanged += (o, e) => SeciliyiGoster();
             p.Controls.Add(liste);
             p.Controls.Add(Dugme("Word'den açıklama al", 0, 410, 180, () => Aktar(false)));
@@ -454,7 +455,7 @@ namespace Technoscope
             bool acik = v != null && !v.Kilitli;
             foreach (var c in new Control[] { txtBaslik, txtAciklama, dtTarih, dtSaat, cmbListe }) c.Enabled = acik;
             // Yüklenmiş videoda yalnız tarih ve saat değiştirilebilir
-            if (v != null && TarihiDegisebilir(v)) dtTarih.Enabled = dtSaat.Enabled = true;
+            if (v != null && (TarihiDegisebilir(v) || v.Isler.Any(s => s.Durum == Durum.Belirsiz) && !v.Isler.Any(s => s.Durum == Durum.Yukleniyor))) dtTarih.Enabled = dtSaat.Enabled = true;
             btnTarih.Visible = Secililer().Any(TarihiDegisebilir);
             var kutular = new[] { chkYt, chkFb, chkIg, chkFb2 };
             var secili = Secililer();
@@ -631,7 +632,8 @@ namespace Technoscope
         {
             var videolar = Secililer();
             if (videolar.Count < 2) videolar = liste.Items.Cast<ListViewItem>().Select(i => (Video)i.Tag).ToList();
-            videolar = videolar.Where(v => !v.Kilitli).ToList();
+            // Excel yalnız tarihi düzeltir: yüklenmiş ve "Kontrol et" videolar da alınır
+            videolar = videolar.Where(v => excel ? !v.Isler.Any(s => s.Durum == Durum.Yukleniyor) : !v.Kilitli).ToList();
             if (videolar.Count == 0) { Uyar("Önce videoları ekleyin."); return; }
             using (var d = new OpenFileDialog { Filter = excel ? "Excel dosyası (*.xlsx)|*.xlsx" : "Word dosyası (*.docx)|*.docx" })
             {
@@ -646,7 +648,20 @@ namespace Technoscope
                         if (sayfa < 0) return;
                         int ilk = SatirSec(Dosyalar.ExcelTarihSatirlari(d.FileName, sayfa));
                         if (ilk == -2) return;
-                        l = Dosyalar.Excel(d.FileName, videolar, out yontem, sayfa, ilk);
+                        int satir;
+                        var secenekler = Dosyalar.ExcelSecenekleri(d.FileName, sayfa, ilk, out satir);
+                        if (secenekler.Count == 0) { Uyar("Dosyada tarih bulunamadı."); return; }
+                        var adaGore = Dosyalar.Excel(d.FileName, videolar, out yontem, sayfa, ilk);
+                        int[] on;
+                        if (yontem.Contains("video adlarına"))
+                            on = videolar.Select(v => { var e = adaGore.FirstOrDefault(x => x.Video == v); return e == null ? -1 : secenekler.FindIndex(x => x.Etiket == e.Etiket && x.Tarih == e.Tarih && x.Saat == e.Saat); }).ToArray();
+                        else
+                            on = Dosyalar.NumarayaGore(videolar.Select(v => Path.GetFileNameWithoutExtension(v.Dosya)).ToList(), secenekler.Select(e => e.Etiket ?? "").ToList());
+                        l = Eslestir(videolar, secenekler, on, "Excel satırı",
+                            e => (e.Etiket == null ? "" : e.Etiket + "  ·  ") + (e.Tarih == null ? "" : e.Tarih.Value.ToString("dd.MM.yyyy")) + (e.Saat == null ? "" : " " + e.Saat.Value.ToString(@"hh\:mm")),
+                            e => (e.Not == null ? "" : e.Not + "\r\n") + "Yayın: " + (e.Tarih == null ? "" : e.Tarih.Value.ToString("dd.MM.yyyy")) + (e.Saat == null ? "" : " " + e.Saat.Value.ToString(@"hh\:mm")));
+                        if (l == null) return;
+                        if (l.Count == 0) { AltDurum("Hiçbir videoya tarih seçilmedi.", Metin); return; }
                     }
                     else
                     {
@@ -660,13 +675,17 @@ namespace Technoscope
                             ilk = Dosyalar.NumarayaGore(videolar.Select(v => Path.GetFileNameWithoutExtension(v.Dosya)).ToList(), secenekler.Select(e => e.Baslik ?? "").ToList());
                         }
                         else ilk = videolar.Select(v => secenekler.FindIndex(e => e.Video == v)).ToArray();
-                        l = Eslestir(videolar, secenekler, ilk);
+                        l = Eslestir(videolar, secenekler, ilk, "Word başlığı", e => e.Baslik ?? e.Aciklama ?? "?",
+                            e => "Başlık: " + e.Baslik + "\r\n\r\n" + (e.Aciklama ?? "").Replace("\n", "\r\n"));
                         if (l == null) return;
                         if (l.Count == 0) { AltDurum("Hiçbir videoya başlık seçilmedi.", Metin); return; }
                     }
                     if (l.Count == 0) { Uyar("Dosyada bu videolar için bilgi bulunamadı."); return; }
-                    if (excel && !Onayla(l, yontem)) return;
-                    lock (depo.Kilit) foreach (var e in l) Uygula(e);
+                    lock (depo.Kilit) foreach (var e in l)
+                    {
+                        if (e.Video.Kilitli) e.Baslik = e.Aciklama = null;   // yüklenmiş videoda yalnız tarih
+                        Uygula(e);
+                    }
                     depo.Kaydet();
                     foreach (ListViewItem it in liste.Items) Satir(it);
                     SeciliyiGoster();
@@ -766,7 +785,7 @@ namespace Technoscope
         }
 
         // Word: video – başlık tablosu. "Aktar"a basılana kadar hiçbir şey yazılmaz
-        List<Eslesme> Eslestir(List<Video> videolar, List<Eslesme> secenekler, int[] ilk)
+        List<Eslesme> Eslestir(List<Video> videolar, List<Eslesme> secenekler, int[] ilk, string sutunAdi, Func<Eslesme, string> yazi, Func<Eslesme, string> ayrinti)
         {
             using (var f = new Form { Text = "Aktarılacak bilgiler", Font = Font, ClientSize = new Size(900, 620), MinimumSize = new Size(700, 500), MinimizeBox = false, StartPosition = FormStartPosition.CenterParent, Icon = Icon })
             {
@@ -774,8 +793,8 @@ namespace Technoscope
                 var adlar = new List<string> { "(boş)" };
                 foreach (var se in secenekler)
                 {
-                    var ad = se.Baslik ?? se.Aciklama ?? "?";
-                    for (int n = 2; adlar.Contains(ad); n++) ad = (se.Baslik ?? se.Aciklama ?? "?") + " (" + n + ")";
+                    var ad = yazi(se);
+                    for (int n = 2; adlar.Contains(ad); n++) ad = yazi(se) + " (" + n + ")";
                     adlar.Add(ad);
                 }
 
@@ -789,7 +808,7 @@ namespace Technoscope
                 foreach (var st in new[] { tablo.DefaultCellStyle, tablo.ColumnHeadersDefaultCellStyle })
                 { st.BackColor = st == tablo.DefaultCellStyle ? Tema.Giris : Tema.Dugme; st.ForeColor = Metin; }
                 tablo.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Video", ReadOnly = true, SortMode = DataGridViewColumnSortMode.NotSortable, FillWeight = 45 });
-                var sutun = new DataGridViewComboBoxColumn { HeaderText = "Word başlığı", FlatStyle = FlatStyle.Flat, FillWeight = 55 };
+                var sutun = new DataGridViewComboBoxColumn { HeaderText = sutunAdi, FlatStyle = FlatStyle.Flat, FillWeight = 55 };
                 sutun.Items.AddRange(adlar.ToArray());
                 tablo.Columns.Add(sutun);
                 for (int i = 0; i < videolar.Count; i++) tablo.Rows.Add(Path.GetFileName(videolar[i].Dosya), adlar[ilk[i] + 1]);
@@ -800,7 +819,7 @@ namespace Technoscope
                 {
                     var satir = tablo.CurrentRow;
                     int k = satir == null ? -1 : secim(satir.Index);
-                    aciklama.Text = k < 0 ? "" : "Başlık: " + secenekler[k].Baslik + "\r\n\r\n" + (secenekler[k].Aciklama ?? "").Replace("\n", "\r\n");
+                    aciklama.Text = k < 0 ? "" : ayrinti(secenekler[k]);
                 };
                 tablo.CurrentCellDirtyStateChanged += (o, e) => { if (tablo.IsCurrentCellDirty) tablo.CommitEdit(DataGridViewDataErrorContexts.Commit); };
                 tablo.CellValueChanged += (o, e) => goster();
@@ -820,35 +839,10 @@ namespace Technoscope
                 for (int i = 0; i < videolar.Count; i++)
                 {
                     int k = secim(i);
-                    if (k >= 0) l.Add(new Eslesme { Video = videolar[i], Baslik = secenekler[k].Baslik, Aciklama = secenekler[k].Aciklama });
+                    var se = k < 0 ? null : secenekler[k];
+                    if (se != null) l.Add(new Eslesme { Video = videolar[i], Baslik = se.Baslik, Aciklama = se.Aciklama, Tarih = se.Tarih, Saat = se.Saat });
                 }
                 return l;
-            }
-        }
-
-        // Aktarmadan önce ne yazılacağını gösterir
-        bool Onayla(List<Eslesme> l, string yontem)
-        {
-            var sb = new StringBuilder("Eşleştirme: " + yontem + "\r\n\r\n");
-            foreach (var e in l)
-            {
-                sb.AppendLine("● " + Path.GetFileName(e.Video.Dosya));
-                if (e.Baslik != null) sb.AppendLine("   Başlık: " + e.Baslik);
-                if (e.Not != null) sb.AppendLine("   (" + e.Not + ")");
-                if (e.Tarih != null) sb.AppendLine("   Tarih: " + e.Tarih.Value.ToString("dd.MM.yyyy"));
-                if (e.Saat != null) sb.AppendLine("   Saat: " + e.Saat.Value.ToString(@"hh\:mm"));
-                if (e.Aciklama != null) sb.AppendLine("   Açıklama: " + e.Aciklama.Replace("\n", "\r\n      "));
-                sb.AppendLine();
-            }
-            using (var f = Pencere("Aktarılacak bilgiler", sb.ToString()))
-            {
-                var tamam = Dugme("Aktar", 392, 474, 110, () => { });
-                tamam.DialogResult = DialogResult.OK;
-                var vazgec = Dugme("Vazgeç", 510, 474, 110, () => { });
-                vazgec.DialogResult = DialogResult.Cancel;
-                f.Controls.Add(tamam); f.Controls.Add(vazgec); f.CancelButton = vazgec;
-                Tema.Uygula(f);
-                return f.ShowDialog(this) == DialogResult.OK;
             }
         }
 

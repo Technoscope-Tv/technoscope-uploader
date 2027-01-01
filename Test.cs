@@ -229,6 +229,9 @@ namespace Technoscope
             string y;
             Kontrol(bas.Count == 2 && l.Count == 2 && l[0].Baslik == "Ders - Giriş" && l[0].Aciklama == "Birinci metin." && l[1].Baslik == "Ders – Teil 1" && l[1].Aciklama == "İkinci metin.\nDevamı.", "Word: seçilen ilk başlıktan sırayla");
 
+            var eslesme = Dosyalar.NumarayaGore(new[] { "Yol – 1. Bölüm", "Weg – Teil 2" }, new[] { "Giriş 01", "Giriş 02", "Bölüm 01", "Bölüm 02" });
+            Kontrol(string.Join(",", eslesme) == "2,3", "Excel: Bölüm 01 = 1. Bölüm, Giriş atlanıyor " + string.Join(",", eslesme));
+
             // Numaraya göre eşleştirme
             var basliklar = new[] { "Yol! – Giriş", "Yol! – Temel Hususlar", "Yol! – 1. Bölüm", "Yol! – 2. Bölüm" };
             var e1 = Dosyalar.NumarayaGore(new[] { "Yol! – 1. Bölüm", "Yol! – 2. Bölüm", "Yol! – 3. Bölüm", "Yol Giriş" }, basliklar);

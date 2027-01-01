@@ -364,7 +364,7 @@ namespace Technoscope
     }
 
     // ================= Word ve Excel =================
-    public class Eslesme { public Video Video; public string Baslik, Aciklama, Not; public DateTime? Tarih; public TimeSpan? Saat; }
+    public class Eslesme { public Video Video; public string Baslik, Aciklama, Not, Etiket; public DateTime? Tarih; public TimeSpan? Saat; }
     public class WordSatiri { public string Yazi, Stil, Liste; }
 
     public static class Dosyalar
@@ -492,6 +492,15 @@ namespace Technoscope
         {
             var m = Regex.Match(s ?? "", @"^\s*(\d{1,4})(?!\d)");
             return m.Success ? (int?)int.Parse(m.Groups[1].Value) : null;
+        }
+
+        // Excel'in bütün tarihli satırları; hangi videoya gideceği tabloda seçilir
+        public static List<Eslesme> ExcelSecenekleri(string dosya, int sayfaNo, int ilkSatir, out int satirSayisi)
+        {
+            satirSayisi = ExcelSatirlari(dosya, sayfaNo).Count;
+            string y;
+            return Excel(dosya, Enumerable.Range(0, satirSayisi).Select(i => new Video()).ToList(), out y, sayfaNo, ilkSatir)
+                .Where(e => e.Tarih != null || e.Saat != null).ToList();
         }
 
         // Her video için başlık sırası (yoksa -1). Önce numara, numarasızlarda ad ("Giriş"); sıraya göre dağıtılmaz
@@ -738,6 +747,8 @@ namespace Technoscope
                 if (v == null) continue;
                 var e = new Eslesme { Video = v };
                 TimeSpan? s1, s2;
+                // Satırın adı ("Bölüm 01"): tarih ya da saat olmayan ilk yazı
+                e.Etiket = s.FirstOrDefault(h => h != "" && !h.StartsWith("#T") && Tarih(h, out s1) == null && s1 == null);
                 e.Tarih = Tarih(al(s, tarih), out s1);
                 var st = al(s, saat);
                 Tarih(st, out s2);
