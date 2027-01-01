@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("YouTube, Facebook ve Instagram video yükleyici")]
-[assembly: AssemblyVersion("11.0.0.0")]
-[assembly: AssemblyFileVersion("11.0.0.0")]
+[assembly: AssemblyVersion("12.0.0.0")]
+[assembly: AssemblyFileVersion("12.0.0.0")]
 
 namespace Technoscope
 {
@@ -346,6 +346,7 @@ namespace Technoscope
             liste = new ListView { Location = new Point(0, 40), Size = new Size(556, 362), View = View.Details, FullRowSelect = true, MultiSelect = true, HideSelection = false, ShowItemToolTips = true };
             liste.Columns.Add("Video", 190); liste.Columns.Add("Tarih", 104);
             foreach (var n in Sutunlar) liste.Columns.Add(depo.Ad(n), 85);
+            liste.ColumnClick += (o, e) => { if (e.Column <= 1) Sirala(e.Column); };
             liste.KeyDown += (o, e) => { if (e.Control && e.KeyCode == Keys.A) { foreach (ListViewItem it in liste.Items) it.Selected = true; e.Handled = e.SuppressKeyPress = true; } };
             liste.SelectedIndexChanged += (o, e) => SeciliyiGoster();
             p.Controls.Add(liste);
@@ -558,10 +559,24 @@ namespace Technoscope
             it.ToolTipText = v.Dosya;
         }
 
+        static int siraSutunu = -1;   // 0: video adına, 1: tarihe göre; -1: eklenme sırası
+
         void ListeyiDoldur()
         {
             liste.Items.Clear();
-            foreach (var v in depo.Videolar.Where(x => x.Preset == depo.Ayar.Preset)) { var it = new ListViewItem { Tag = v }; Satir(it); liste.Items.Add(it); }
+            IEnumerable<Video> l = depo.Videolar.Where(x => x.Preset == depo.Ayar.Preset);
+            if (siraSutunu == 0) l = l.OrderBy(x => Path.GetFileName(x.Dosya), new DogalSira());
+            else if (siraSutunu == 1) l = l.OrderBy(x => x.TarihVar ? x.Zaman : DateTime.MaxValue).ThenBy(x => Path.GetFileName(x.Dosya), new DogalSira());
+            foreach (var v in l) { var it = new ListViewItem { Tag = v }; Satir(it); liste.Items.Add(it); }
+        }
+
+        void Sirala(int sutun)
+        {
+            siraSutunu = sutun;
+            var secili = Secililer();
+            lock (depo.Kilit) ListeyiDoldur();
+            foreach (ListViewItem it in liste.Items) if (secili.Contains((Video)it.Tag)) it.Selected = true;
+            SeciliyiGoster();
         }
 
         void VideoEkle()
@@ -584,7 +599,7 @@ namespace Technoscope
 
         void Ekle(string[] dosyalar)
         {
-            int eklendi = 0; var atlanan = new List<string>();
+            int eklendi = 0; Video ilkEklenen = null; var atlanan = new List<string>();
             var onceki = new List<string>();
             Cursor = Cursors.WaitCursor;
             foreach (var f in dosyalar)
@@ -600,12 +615,13 @@ namespace Technoscope
                     }
                     if (Enumerable.Range(0, Video.Adet).Any(p => depo.Yuklenmis(v, p) != null)) onceki.Add(Path.GetFileName(f));
                     eklendi++;
+                    if (ilkEklenen == null) ilkEklenen = v;
                 }
                 catch (Exception ex) { atlanan.Add(Path.GetFileName(f) + " (" + ex.Message + ")"); }
             }
             Cursor = Cursors.Default;
             depo.Kaydet(); ListeyiDoldur();
-            if (eklendi > 0) liste.Items[liste.Items.Count - eklendi].Selected = true; else SeciliyiGoster();
+            if (ilkEklenen != null) liste.Items.Cast<ListViewItem>().First(i => i.Tag == ilkEklenen).Selected = true; else SeciliyiGoster();
             AltDurum(eklendi + " video eklendi.", Metin);
             var m = new List<string>();
             if (atlanan.Count > 0) m.Add("Eklenmeyenler:\n" + string.Join("\n", atlanan.Take(15)));

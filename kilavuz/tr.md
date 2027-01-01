@@ -26,6 +26,9 @@ Yükleme sürerken ya da sırada video varken altta çıkar. Süren yüklemeyi k
 ## Excel'den tarih
 Sayfa ve başlangıç satırından sonra tablo açılır: "Bölüm 01" → "1. Bölüm" gibi numaraya göre eşleşir; kutudan değiştirin ya da "(boş)" seçin. Yüklenmiş ve "Kontrol et" videoların tarihi de düzelir; platformdaki tarih için "Tarihi güncelle"ye basın.
 
+## Sıralama
+"Video" başlığına tıklayınca liste ada göre, "Tarih" başlığına tıklayınca tarihe göre dizilir.
+
 ## Tarihi güncelle
 Yüklenmiş, henüz yayınlanmamış videoyu seçip tarih ya da saati değiştirin, "Tarihi güncelle"ye basın; YouTube ve Facebook'taki planlanan tarih değişir.
 
