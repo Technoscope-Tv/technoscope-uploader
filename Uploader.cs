@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("YouTube, Facebook ve Instagram video yükleyici")]
-[assembly: AssemblyVersion("20.0.0.0")]
-[assembly: AssemblyFileVersion("20.0.0.0")]
+[assembly: AssemblyVersion("21.0.0.0")]
+[assembly: AssemblyFileVersion("21.0.0.0")]
 
 namespace Technoscope
 {
@@ -1260,6 +1260,7 @@ namespace Technoscope
             var bulunan = new List<Tuple<Video, int, PlatformVideo>>();
             var hatalar = new List<string>();
             var ytTarih = new Dictionary<Video, DateTime>(); var fbTarih = new Dictionary<Video, DateTime>(); var igTarih = new Dictionary<Video, DateTime>();
+            var fbYeni = new Dictionary<Video, string>(); // Facebook'ta yeni numarayla bulunanlar
             ArkaPlan("Platformlardaki videolar alınıyor…", () =>
             {
                 var kaynaklar = new List<KeyValuePair<int, Func<List<PlatformVideo>>>>();
@@ -1308,6 +1309,13 @@ namespace Technoscope
                     // Bir videoda hata olsa da kalanlar kontrol edilir
                     catch (Exception ex)
                     {
+                        var yeni = Meta.Bulunamadi(ex.Message) ? Meta.YeniKayit(v, sayfa != null ? v.Isler[1].Sayfa : s1, jeton, id) : null;
+                        if (yeni != null)
+                        {
+                            fbYeni[v] = yeni.Id;
+                            if (yeni.Tarih != null) fbTarih[v] = yeni.Tarih.Value;
+                            continue;
+                        }
                         var h = Meta.Bulunamadi(ex.Message) ? "Facebook'ta bulunamadı: " + Path.GetFileName(v.Dosya) : "Facebook tarihleri: " + ex.Message;
                         if (!hatalar.Contains(h)) hatalar.Add(h);
                     }
@@ -1335,6 +1343,9 @@ namespace Technoscope
                                 if (v.Isler[p].Durum != Durum.Tamam || !alinan[p].TryGetValue(v, out t)) continue;
                                 v.Isler[p].Yayin = t; yazilan.Add(v);
                             }
+                    lock (depo.Kilit)
+                        foreach (var x in fbYeni)
+                            if (x.Key.Isler[1].Durum == Durum.Tamam) x.Key.Isler[1].VideoId = x.Value;
                     // YouTube ve Facebook aynı tarihteyse yayın tarihi o olur
                     lock (depo.Kilit)
                         foreach (var v in yazilan)

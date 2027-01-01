@@ -51,6 +51,7 @@ namespace Technoscope
             else if (yol.EndsWith("/fb9")) j = "{\"published\":false,\"success\":true,\"scheduled_publish_time\":\"2027-03-02T12:00:00+0000\"}";
             else if (yol.EndsWith("/playlists")) j = "{\"items\":[{\"id\":\"PL1\",\"snippet\":{\"title\":\"Dersler\"}}]}";
             else if (yol.EndsWith("/oauth/access_token")) j = "{\"access_token\":\"uzun\"}";
+            else if (yol.EndsWith("/88/scheduled_posts")) j = "{\"data\":[{\"message\":\"m\",\"scheduled_publish_time\":1803902400,\"attachments\":{\"data\":[{\"title\":\"Yeni Kayıt\",\"target\":{\"id\":\"fbyeni\"}}]}}]}";
             else if (yol.EndsWith("/me/accounts")) j = "{\"data\":[{\"id\":\"55\",\"name\":\"Sayfa\",\"access_token\":\"sj\",\"instagram_business_account\":{\"id\":\"77\",\"username\":\"ig\"}}]}";
             else if (yol.EndsWith("/55/videos") || yol.EndsWith("/56/videos"))
             {
@@ -192,6 +193,8 @@ namespace Technoscope
             Kontrol(YouTube.Tarihler(a, new List<string> { "yt9" }).TryGetValue("yt9", out okunan) && okunan == mart1, "YouTube'daki tarih okunuyor");
             Kontrol(Meta.Tarih("fb9", Gizle.Sakla("sj")) == mart1.AddDays(1) && PlatformTarihi.Oku("1803902400") == mart1, "Facebook'taki tarih okunuyor");
             Kontrol(Meta.Bulunamadi("(400) Unsupported get request. Object with ID '1' does not exist") && !Meta.Bulunamadi("(400) Invalid OAuth access token"), "Facebook'ta bulunamayan video ayırt ediliyor");
+            var yk = Meta.YeniKayit(new Video { Baslik = "Yeni kayıt", Dosya = "a.mp4" }, "88", Gizle.Sakla("sj"), "eski");
+            Kontrol(yk != null && yk.Id == "fbyeni" && yk.Tarih == mart1, "Bulunamayan video planlananlarda başlığından bulunuyor");
             d.Kaydet();
             Kontrol(new Depo(Path.Combine(k, "depo")).Videolar[0].Isler[0].Yayin == v.Isler[0].Yayin && v.Isler[0].Yayin != null, "Platform tarihi saklanıyor");
 

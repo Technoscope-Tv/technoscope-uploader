@@ -431,6 +431,43 @@ namespace Technoscope
             return PlatformTarihi.Oku(Json.Yazi(v, "scheduled_publish_time"));
         }
 
+        // Sayfanın henüz yayınlanmamış, planlanmış gönderileri
+        public static List<PlatformVideo> PlanliVideolar(string sayfaId, string sayfaJeton)
+        {
+            var l = new List<PlatformVideo>();
+            string adres = Api + "/" + sayfaId + "/scheduled_posts?" + Http.Form("fields", "message,scheduled_publish_time,attachments{title,target{id}}", "limit", "100", "access_token", Gizle.Ac(sayfaJeton));
+            for (int n = 0; adres != null && n < 50; n++)
+            {
+                var v = Http.Gonder("GET", adres).Kontrol().Veri;
+                foreach (var o in Json.Dizi(v, "data"))
+                    foreach (var ek in Json.Dizi(o, "attachments.data"))
+                    {
+                        var id = Json.Yazi(ek, "target.id");
+                        if (!string.IsNullOrEmpty(id))
+                            l.Add(new PlatformVideo { Id = id, Baslik = Json.Yazi(ek, "title") ?? "", Yazi = Json.Yazi(o, "message") ?? "", Tarih = PlatformTarihi.Oku(Json.Yazi(o, "scheduled_publish_time")) });
+                    }
+                adres = Json.Yazi(v, "paging.next");
+            }
+            return l;
+        }
+
+        // Kayıtlı numarası artık bulunamayan videoyu Sayfada başlığından arar: önce planlananlarda, sonra videolarda
+        public static PlatformVideo YeniKayit(Video video, string sayfaId, string sayfaJeton, string eskiId)
+        {
+            try
+            {
+                List<PlatformVideo> l = null;
+                try { l = PlanliVideolar(sayfaId, sayfaJeton).Where(x => x.Id != eskiId).ToList(); }
+                catch { }
+                var b = l == null ? null : Yuklu.Bul(video, 1, l);
+                if (b != null) return b;
+                b = Yuklu.Bul(video, 1, FacebookVideolari(sayfaId, sayfaJeton).Where(x => x.Id != eskiId).ToList());
+                if (b != null) b.Tarih = Tarih(b.Id, sayfaJeton);
+                return b;
+            }
+            catch { return null; }
+        }
+
         public static bool Bulunamadi(string h) { return (h ?? "").Contains("does not exist"); }
 
         public static DateTime? InstagramTarih(string id, string sayfaJeton)
@@ -563,7 +600,7 @@ namespace Technoscope
         }
     }
 
-    public class PlatformVideo { public string Id, Baslik = "", Yazi = "", Dosya = ""; }
+    public class PlatformVideo { public string Id, Baslik = "", Yazi = "", Dosya = ""; public DateTime? Tarih; }
     public class PlanRed : Exception { public PlanRed(string m) : base(m) { } }
     public class BelirsizHata : Exception { public BelirsizHata(string m) : base(m) { } }
     public class MetaSayfa { public string Id, Ad, Jeton, IgId, IgAd; public override string ToString() { return Ad; } }
