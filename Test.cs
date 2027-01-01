@@ -167,6 +167,18 @@ namespace Technoscope
             File.WriteAllText(Path.Combine(eskiListe, "liste.json"), "[{\"Dosya\":\"a.mp4\",\"Isler\":[{},{},{}]}]");
             Kontrol(new Depo(eskiListe).Videolar.Single().Isler.Length == 4, "v2.0 listesi okunuyor");
 
+            // Yüklemeyi durdur
+            var dur1 = new Video { Dosya = dosya, Zaman = DateTime.Now.AddDays(1), Fb = true, Parmak = "k" };
+            var dur2 = new Video { Dosya = dosya, Zaman = DateTime.Now.AddDays(2), Fb = true, Parmak = "l" };
+            dur1.Isler[1] = new Is { Durum = Durum.Sirada }; dur2.Isler[1] = new Is { Durum = Durum.Sirada };
+            d.Videolar.Add(dur1); d.Videolar.Add(dur2);
+            int bitirme; lock (s.Istekler) bitirme = s.Istekler.Count(x => x.Contains("upload_phase=finish"));
+            var once = g.Degisti; g.Degisti = () => { if (dur1.Isler[1].Durum == Durum.Yukleniyor && dur1.Isler[1].Yuzde > 0) { g.Degisti = once; g.Durdur(); } };
+            g.Tur(); g.Degisti = once;
+            lock (s.Istekler) bitirme = s.Istekler.Count(x => x.Contains("upload_phase=finish")) - bitirme;
+            Kontrol(bitirme == 0 && dur1.Isler[1].Durum == Durum.Yok && dur2.Isler[1].Durum == Durum.Yok && dur1.Fb && !g.Tur(), "Yüklemeyi durdur: süren kesiliyor, sıradaki iptal " + dur1.Isler[1].Durum);
+            d.Videolar.Remove(dur1); d.Videolar.Remove(dur2);
+
             // Tarih güncelleme
             Meta.TarihGuncelle("fb9", Gizle.Sakla("sj"), new DateTime(2027, 3, 1, 12, 0, 0, DateTimeKind.Utc));
             Kontrol(s.Bul("POST /g/fb9").Contains("scheduled_publish_time=1803902400"), "Facebook tarihi güncelleniyor");

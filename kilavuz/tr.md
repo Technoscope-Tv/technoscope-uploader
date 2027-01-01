@@ -20,6 +20,9 @@ Yükleme sürerken başka videolarla çalışabilirsiniz.
 - Instagram: planlama yok. Program o saatte açık olmalı.
 - Saati geçmiş video, size sorulmadan gönderilmez.
 
+## Yüklemeyi durdur
+Yükleme sürerken ya da sırada video varken altta çıkar. Süren yüklemeyi keser, sıradakileri iptal eder; kutu işaretleri kalır.
+
 ## Tarihi güncelle
 Yüklenmiş, henüz yayınlanmamış videoyu seçip tarih ya da saati değiştirin, "Tarihi güncelle"ye basın; YouTube ve Facebook'taki planlanan tarih değişir.
 

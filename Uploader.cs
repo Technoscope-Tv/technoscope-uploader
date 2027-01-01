@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("YouTube, Facebook ve Instagram video yükleyici")]
-[assembly: AssemblyVersion("9.0.0.0")]
-[assembly: AssemblyFileVersion("9.0.0.0")]
+[assembly: AssemblyVersion("10.0.0.0")]
+[assembly: AssemblyFileVersion("10.0.0.0")]
 
 namespace Technoscope
 {
@@ -168,7 +168,7 @@ namespace Technoscope
         readonly Depo depo; readonly Gonderici gonderici;
         Button[] sekmeDugme; Panel[] sekme;
         ListView liste;
-        TextBox txtBaslik, txtAciklama; DateTimePicker dtTarih, dtSaat; CheckBox chkYt, chkFb, chkIg, chkFb2; ComboBox cmbSayfa2; ComboBox cmbListe; Label lblNot; Button btnTarih;
+        TextBox txtBaslik, txtAciklama; DateTimePicker dtTarih, dtSaat; CheckBox chkYt, chkFb, chkIg, chkFb2; ComboBox cmbSayfa2; ComboBox cmbListe; Label lblNot; Button btnTarih, btnDurdur;
         Button btnGonder; ProgressBar cubuk; Label lblAltDurum;
         Label lblYt, lblFb, lblIg; CheckBox chkCocuk;
         TextBox txtApp, txtGizli, txtJeton; ComboBox cmbSayfa; List<MetaSayfa> sayfalar = new List<MetaSayfa>();
@@ -384,6 +384,9 @@ namespace Technoscope
             btnGonder.Height = 38;
             cubuk = new ProgressBar { Location = new Point(350, 662), Size = new Size(250, 18), Visible = false };
             Controls.Add(cubuk);
+            btnDurdur = Dugme("Yüklemeyi durdur", 366, 626, 200, () => { gonderici.Durdur(); foreach (ListViewItem it in liste.Items) Satir(it); SeciliyiGoster(); btnDurdur.Visible = false; AltDurum("Yükleme durduruldu, sıradakiler iptal edildi.", Tema.Turuncu); });
+            btnDurdur.Visible = false;
+            Controls.Add(btnDurdur);
             p.Controls.AddRange(new Control[] { txtBaslik, txtAciklama, dtTarih, dtSaat, chkYt, chkIg, chkFb, chkFb2, cmbListe, btnGonder, btnTarih });
         }
 
@@ -938,6 +941,7 @@ namespace Technoscope
         void Tik()
         {
             if (TekKopya.Cagrildi()) AnaGoster();
+            lock (depo.Kilit) btnDurdur.Visible = depo.Videolar.Any(x => x.Isler.Any(k => k.Durum == Durum.Yukleniyor || k.Durum == Durum.Sirada));
             if (degisti)
             {
                 degisti = false;

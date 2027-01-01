@@ -242,6 +242,7 @@ namespace Technoscope
         {
             Video video = null; int p = 0; bool kacti = false;
             lock (depo.Kilit)
+            {
                 foreach (var v in depo.Videolar.OrderBy(x => x.Zaman))
                 {
                     for (int i = 0; i < Video.Adet && video == null; i++)
@@ -252,10 +253,26 @@ namespace Technoscope
                     }
                     if (video != null) break;
                 }
+                // Seçimle aynı kilitte: "durdur" bu işi de görsün
+                if (video != null) { Http.Kes = false; video.Isler[p].Durum = Durum.Yukleniyor; }
+            }
             if (kacti) { depo.Kaydet(); Degisti(); }
             if (video == null) return false;
             Gonder(video, p);
             return true;
+        }
+
+        // Süren yüklemeyi keser, sıradakileri iptal eder. Kutu işaretleri kalır.
+        public void Durdur()
+        {
+            lock (depo.Kilit)
+                foreach (var v in depo.Videolar)
+                    for (int i = 0; i < Video.Adet; i++)
+                    {
+                        if (v.Isler[i].Durum == Durum.Yukleniyor) Http.Kes = true;
+                        else if (v.Isler[i].Durum == Durum.Sirada) v.Isler[i] = new Is();
+                    }
+            depo.Kaydet(); Degisti();
         }
 
         void Gonder(Video v, int p)
@@ -291,7 +308,7 @@ namespace Technoscope
                 else
                 {
                     var b = s.Sayfa == "" ? null : depo.Sayfa(s.Sayfa);
-                    s.VideoId = Meta.InstagramGonder(b == null ? a.IgId : b.IgId, b == null ? a.FbSayfaJeton : b.Jeton, v.Dosya, InstagramYazisi(v), yuzde, () => Dur);
+                    s.VideoId = Meta.InstagramGonder(b == null ? a.IgId : b.IgId, b == null ? a.FbSayfaJeton : b.Jeton, v.Dosya, InstagramYazisi(v), yuzde, () => Dur || Http.Kes);
                     Kayit(v, p, s.VideoId);
                 }
                 if (s.Not == "") s.Not = planli && p != 2 ? "Planlandı" : "Yayınlandı";
@@ -303,7 +320,18 @@ namespace Technoscope
                 depo.Ayar.FbUzunOlmaz = true;
                 s.Durum = Durum.Sirada; s.Not = "Facebook bu kadar ileriye planlamadı; 29 gün kala gönderilecek. (" + ex.Message + ")";
             }
-            catch (Exception ex) { s.Durum = Durum.Hata; s.Not = ex.Message; }
+            catch (Exception ex)
+            {
+                if (Http.Kes)
+                {
+                    // Durduruldu: hiç gönderilmemiş sayılır
+                    Http.Kes = false; Calisiyor = false;
+                    lock (depo.Kilit) v.Isler[p] = new Is { Not = "Durduruldu" };
+                    depo.Kaydet(); Degisti();
+                    return;
+                }
+                s.Durum = Durum.Hata; s.Not = ex.Message;
+            }
             Calisiyor = false;
             depo.Kaydet(); Degisti(); Bitti(v, p);
         }

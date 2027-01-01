@@ -57,11 +57,16 @@ namespace Technoscope
     public static class Http
     {
         // govde: dosyadan "bas" konumundan "uzunluk" bayt, ya da hazır metin
+        // "Yüklemeyi durdur": süren yükleme kesilir
+        public static volatile bool Kes;
+        public static void Kesildiyse() { if (Kes) throw new Exception("Yükleme durduruldu."); }
+
         public static Cevap Gonder(string metot, string adres, Dictionary<string, string> baslik = null, string tur = null, string metin = null,
             string dosya = null, long bas = 0, long uzunluk = 0, Action<long> ilerleme = null, byte[] ham = null)
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
             ServicePointManager.Expect100Continue = false;
+            if (dosya != null || ham != null) Kesildiyse();
             var r = (HttpWebRequest)WebRequest.Create(adres);
             r.Method = metot;
             r.UserAgent = "Technoscope-Tools";
@@ -85,6 +90,7 @@ namespace Technoscope
                         {
                             int n = f.Read(tampon, 0, (int)Math.Min(tampon.Length, kalan));
                             if (n <= 0) throw new IOException("Dosya okunamadı.");
+                            if (Kes) { r.Abort(); Kesildiyse(); }
                             s.Write(tampon, 0, n);
                             kalan -= n; giden += n;
                             if (ilerleme != null) ilerleme(bas + giden);
@@ -95,7 +101,12 @@ namespace Technoscope
                 {
                     var b = ham ?? Encoding.UTF8.GetBytes(metin ?? "");
                     r.ContentLength = b.Length;
-                    using (var s = r.GetRequestStream()) s.Write(b, 0, b.Length);
+                    using (var s = r.GetRequestStream())
+                        for (int i = 0; i < b.Length; i += 65536)
+                        {
+                            if (ham != null && Kes) { r.Abort(); Kesildiyse(); }
+                            s.Write(b, i, Math.Min(65536, b.Length - i));
+                        }
                 }
                 using (var y = (HttpWebResponse)r.GetResponse()) return Oku(y);
             }
@@ -439,6 +450,7 @@ namespace Technoscope
                     Thread.Sleep(Bekleme * deneme);
                 }
             }
+            Http.Kesildiyse();
             var form = Http.Form("upload_phase", "finish", "upload_session_id", oturum, "access_token", jeton, "title", baslik, "description", aciklama,
                 "published", planla == null ? null : "false",
                 "scheduled_publish_time", planla == null ? null : ((long)(planla.Value.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds).ToString());
@@ -494,6 +506,7 @@ namespace Technoscope
                 if (DateTime.UtcNow > son) throw new Exception("Instagram videoyu 30 dakikada işleyemedi.");
                 Thread.Sleep(Bekleme);
             }
+            Http.Kesildiyse();
             Cevap y;
             try { y = Http.Gonder("POST", Api + "/" + igId + "/media_publish", null, Http.FormTuru, Http.Form("creation_id", kap, "access_token", jeton)); }
             catch (IOException ex) { throw new BelirsizHata("Instagram'ın cevabı alınamadı. Video yayınlanmış olabilir; kontrol edin. " + ex.Message); }
