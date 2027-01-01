@@ -2,13 +2,13 @@
 
 ## Kullanım
 1. Videolar bölümünde "Video ekle" ya da "Klasör ekle".
-2. Videoyu seçin: başlık, açıklama, tarih (kutuyu işaretleyin), saat, platform (iki Facebook Sayfası seçtiyseniz her biri ayrı kutu) ve YouTube oynatma listesi.
+2. Videoyu seçin: başlık, açıklama, tarih (kutuyu işaretleyin), saat, platform ve YouTube oynatma listesi.
 3. İsterseniz "Word'den açıklama al" ve "Excel'den tarih al" (aşağıda). Aktarmadan önce ne yazılacağı gösterilir.
 4. "Seçilenleri gönder": kutusu işaretli ve henüz gönderilmemiş bütün videolar gider (önce kaç video olduğu sorulur).
 5. Birden çok videoyu Shift ile (hepsini Ctrl+A ile) seçince platform kutuları ve oynatma listesi hepsine uygulanır.
 
 ## Sekmeler
-Listenin üstündeki her sekmenin (Yükleme 1, Yükleme 2) kendi video listesi ve Facebook Sayfa seçimi vardır. Adını değiştirmek için sekmeye çift tıklayın; "+" yeni sekme ekler. Başka sekmede sırada bekleyen videolar da program açıkken gönderilir; bir sekme yüklenirken diğerinde çalışabilirsiniz. "Seçilenleri gönder" yalnız açık sekmeyi gönderir; "Yüklemeyi durdur" bütün sekmeleri durdurur.
+Facebook'a bağlanınca her Sayfa için bir sekme açılır; sekmedeki videolar o Sayfaya gider. Adını değiştirmek için sekmeye çift tıklayın. "+" yeni sekme ekler (birden çok Sayfanız varsa hangisine göndereceği sorulur). Aynı videoyu iki sekmeye ekleyip iki Sayfaya gönderebilirsiniz. Başka sekmede sırada bekleyen videolar da program açıkken gönderilir. "Seçilenleri gönder" yalnız açık sekmeyi gönderir; "Yüklemeyi durdur" bütün sekmeleri durdurur.
 
 ## Yüklüleri kontrol et
 YouTube, Facebook ve Instagram'daki videolarınızla başlık / dosya adı / yazı karşılaştırılır. Onaylarsanız bulunanlar "yüklü" işaretlenir. Facebook'ta planlanmış, henüz yayınlanmamış videolar listede çıkmayabilir.
@@ -53,8 +53,8 @@ Google günlük yükleme sayısını da sınırlar.
 3. Tools > Graph API Explorer: uygulamanızı seçin, şu izinleri ekleyin:
 pages_show_list, pages_read_engagement, pages_manage_posts, publish_video, instagram_basic, instagram_content_publish, business_management
 4. "Generate Access Token" ile izin verin, Sayfalarınızı (iki Sayfanız varsa ikisini de) ve Instagram hesabınızı işaretleyin. Jetonu programa yapıştırın.
-5. "Facebook'a bağlan". Sonra "1. Sayfa"yı seçin; ikinci dildeki Sayfanız varsa "2. Sayfa"da onu seçin. İki Sayfayı aynı Facebook hesabı yönetiyorsa bir kez bağlanmak yeter.
-Instagram, 1. Sayfaya bağlı hesaba gönderilir.
+5. "Facebook'a bağlan". Her Sayfanız için bir sekme açılır. İki Sayfayı aynı Facebook hesabı yönetiyorsa bir kez bağlanmak yeter.
+Instagram, sekmenin Sayfasına bağlı hesaba gönderilir.
 Bir kez bağlanmanız yeter. Şifrenizi değiştirirseniz ya da uygulamanın iznini kaldırırsanız 3-5. adımları tekrarlayın.
 Uygulama "Development" durumundayken gönderiler yalnız size görünebilir; herkese açık olması için uygulamayı "Live" yapın, Meta ek onay isteyebilir.
 
