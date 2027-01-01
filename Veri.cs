@@ -23,6 +23,7 @@ namespace Technoscope
     public class Video
     {
         public string Dosya = "", Baslik = "", Aciklama = "", ListeId = "", Parmak = "";
+        public string Preset = "";   // hangi listede ("" = adsız)
         public DateTime Zaman = TarihYok;
         public bool Yt, Fb, Ig, Fb2;
         // 0 YouTube, 1 Facebook 1. Sayfa, 2 Instagram, 3 Facebook 2. Sayfa
@@ -42,10 +43,17 @@ namespace Technoscope
         public bool YtCocuk;
         public string FbAppId = "", FbGizli = "", FbJeton = "", FbSayfaId = "", FbSayfaAd = "", FbSayfaJeton = "", IgId = "", IgAd = "";
         public DateTime FbTarih;
+        public bool FbUzunOlmaz;   // Facebook 29 günden ileriye planlamayı reddettiyse
+        public Dictionary<string, SayfaBilgi> Sayfalar = new Dictionary<string, SayfaBilgi>();   // sıradaki videolar kendi Sayfasına gider
+        public string Preset = "";
+        public Dictionary<string, PresetBilgi> Presetler = new Dictionary<string, PresetBilgi>();
         public string FbSayfa2Id = "", FbSayfa2Ad = "", FbSayfa2Jeton = "";
         public string Tema = "";
         public bool Tepsi, SaatYaninda;
     }
+
+    public class SayfaBilgi { public string Ad = "", Jeton = "", IgId = "", IgAd = ""; }
+    public class PresetBilgi { public string Sayfa1 = "", Sayfa2 = ""; }
 
     // Gizli anahtarlar dosyada Windows kullanıcısına şifreli durur
     public static class Gizle
@@ -87,6 +95,7 @@ namespace Technoscope
             }
             foreach (var g in Gecmis) { g.Tarih = Yerel(g.Tarih); if (g.Platform == "Facebook") g.Platform = "Facebook:" + Ayar.FbSayfaId; }
             Ayar.FbTarih = Yerel(Ayar.FbTarih);
+            SayfalariHatirla();
         }
 
         static DateTime Yerel(DateTime d) { return d.Kind == DateTimeKind.Utc ? d.ToLocalTime() : d; }
@@ -135,7 +144,58 @@ namespace Technoscope
         }
 
         // Geçmişte Facebook her Sayfa için ayrı tutulur
-        public string Anahtar(int p) { return p == 1 ? "Facebook:" + Ayar.FbSayfaId : p == 3 ? "Facebook:" + Ayar.FbSayfa2Id : p == 0 ? "YouTube" : "Instagram"; }
+        public string Anahtar(int p) { return Anahtar(p, p == 3 ? Ayar.FbSayfa2Id : Ayar.FbSayfaId); }
+        public static string Anahtar(int p, string sayfa) { return p == 1 || p == 3 ? "Facebook:" + sayfa : p == 0 ? "YouTube" : "Instagram"; }
+
+        // Seçili Sayfaların bilgileri saklanır: preset değişse de sıradaki videolar doğru Sayfaya gider
+        public void SayfalariHatirla()
+        {
+            var a = Ayar;
+            if (a.FbSayfaId != "") a.Sayfalar[a.FbSayfaId] = new SayfaBilgi { Ad = a.FbSayfaAd, Jeton = a.FbSayfaJeton, IgId = a.IgId, IgAd = a.IgAd };
+            if (a.FbSayfa2Id != "")
+            {
+                SayfaBilgi eski; a.Sayfalar.TryGetValue(a.FbSayfa2Id, out eski);
+                a.Sayfalar[a.FbSayfa2Id] = new SayfaBilgi { Ad = a.FbSayfa2Ad, Jeton = a.FbSayfa2Jeton, IgId = eski == null ? "" : eski.IgId, IgAd = eski == null ? "" : eski.IgAd };
+            }
+        }
+
+        public SayfaBilgi Sayfa(string kimlik)
+        {
+            SayfaBilgi s;
+            return Ayar.Sayfalar.TryGetValue(kimlik, out s) ? s : null;
+        }
+
+        // ---- Preset: her preset ayrı bir liste ve Facebook Sayfa seçimi ----
+        public void PresetKaydet(string ad)
+        {
+            lock (Kilit)
+            {
+                var eski = Ayar.Preset;
+                // Aynı adla başka liste varsa silinmez, birleşir
+                foreach (var v in Videolar) if (v.Preset == eski) v.Preset = ad;
+                if (eski != ad) Ayar.Presetler.Remove(eski);
+                Ayar.Preset = ad;
+                Ayar.Presetler[ad] = new PresetBilgi { Sayfa1 = Ayar.FbSayfaId, Sayfa2 = Ayar.FbSayfa2Id };
+            }
+        }
+
+        public void PresetAc(string ad)
+        {
+            lock (Kilit)
+            {
+                var a = Ayar;
+                SayfalariHatirla();
+                // Açık olan liste ve Sayfa seçimi olduğu gibi saklanır
+                a.Presetler[a.Preset] = new PresetBilgi { Sayfa1 = a.FbSayfaId, Sayfa2 = a.FbSayfa2Id };
+                a.Preset = ad;
+                PresetBilgi b;
+                if (!a.Presetler.TryGetValue(ad, out b)) return;   // yeni liste: Sayfa seçimi aynı kalır
+                var s = Sayfa(b.Sayfa1);
+                if (s != null) { a.FbSayfaId = b.Sayfa1; a.FbSayfaAd = s.Ad; a.FbSayfaJeton = s.Jeton; a.IgId = s.IgId; a.IgAd = s.IgAd; }
+                s = Sayfa(b.Sayfa2);
+                a.FbSayfa2Id = s == null ? "" : b.Sayfa2; a.FbSayfa2Ad = s == null ? "" : s.Ad; a.FbSayfa2Jeton = s == null ? "" : s.Jeton;
+            }
+        }
 
         public Gecmis Yuklenmis(Video v, int p)
         {
@@ -163,15 +223,15 @@ namespace Technoscope
             t.Start();
         }
 
-        // Facebook en fazla ~30 gün ileriye planlamaya izin veriyor; daha ilerisi programda bekler
-        public static readonly TimeSpan FbEnGec = TimeSpan.FromDays(29), FbEnErken = TimeSpan.FromMinutes(11), Gecikme = TimeSpan.FromMinutes(10);
+        // Facebook 6 aya kadar denenir; reddederse 29 güne düşülür. Daha ilerisi programda bekler
+        public static readonly TimeSpan FbKisa = TimeSpan.FromDays(29), FbUzun = TimeSpan.FromDays(179), FbEnErken = TimeSpan.FromMinutes(11), Gecikme = TimeSpan.FromMinutes(10);
 
         // Şimdi gönderilecek mi?
-        public static bool Hazir(Video v, int p, DateTime simdi)
+        public static bool Hazir(Video v, int p, DateTime simdi, bool kisa = false)
         {
             var kalan = v.Zaman - simdi;
             if (p == 0) return true;                                                  // YouTube kendisi planlar
-            if (p == 1 || p == 3) return kalan <= TimeSpan.Zero || kalan > FbEnErken && kalan <= FbEnGec;
+            if (p == 1 || p == 3) return kalan <= TimeSpan.Zero || kalan > FbEnErken && kalan <= (kisa ? FbKisa : FbUzun);
             return kalan <= TimeSpan.Zero;                                            // Instagram'da planlama yok
         }
 
@@ -188,7 +248,7 @@ namespace Technoscope
                     {
                         if (v.Isler[i].Durum != Durum.Sirada) continue;
                         if (Kacti(v, i, DateTime.Now)) { v.Isler[i].Durum = Durum.Kacti; kacti = true; }
-                        else if (Hazir(v, i, DateTime.Now)) { video = v; p = i; }
+                        else if (Hazir(v, i, DateTime.Now, depo.Ayar.FbUzunOlmaz)) { video = v; p = i; }
                     }
                     if (video != null) break;
                 }
@@ -222,20 +282,27 @@ namespace Technoscope
                 }
                 else if (p == 1 || p == 3)
                 {
-                    string sayfa = p == 1 ? a.FbSayfaId : a.FbSayfa2Id;
-                    if (s.Sayfa != "" && s.Sayfa != sayfa) throw new Exception("Facebook Sayfa seçimi değişmiş. Yeniden \"Seçilenleri gönder\"e basın.");
-                    s.VideoId = Meta.FacebookGonder(a, sayfa, p == 1 ? a.FbSayfaJeton : a.FbSayfa2Jeton, v.Dosya, v.Baslik, v.Aciklama, planli ? (DateTime?)zaman : null, yuzde);
+                    if (s.Sayfa == "") s.Sayfa = p == 1 ? a.FbSayfaId : a.FbSayfa2Id;
+                    var b = depo.Sayfa(s.Sayfa);
+                    string jeton = b != null ? b.Jeton : s.Sayfa == a.FbSayfa2Id ? a.FbSayfa2Jeton : a.FbSayfaJeton;
+                    s.VideoId = Meta.FacebookGonder(a, s.Sayfa, jeton, v.Dosya, v.Baslik, v.Aciklama, planli ? (DateTime?)zaman : null, yuzde);
                     Kayit(v, p, s.VideoId);
                 }
                 else
                 {
-                    s.VideoId = Meta.InstagramGonder(a, v.Dosya, InstagramYazisi(v), yuzde, () => Dur);
+                    var b = s.Sayfa == "" ? null : depo.Sayfa(s.Sayfa);
+                    s.VideoId = Meta.InstagramGonder(b == null ? a.IgId : b.IgId, b == null ? a.FbSayfaJeton : b.Jeton, v.Dosya, InstagramYazisi(v), yuzde, () => Dur);
                     Kayit(v, p, s.VideoId);
                 }
                 if (s.Not == "") s.Not = planli && p != 2 ? "Planlandı" : "Yayınlandı";
                 s.Yuzde = 100; s.Durum = Durum.Tamam;
             }
             catch (BelirsizHata ex) { s.Durum = Durum.Belirsiz; s.Not = ex.Message; }
+            catch (PlanRed ex)
+            {
+                depo.Ayar.FbUzunOlmaz = true;
+                s.Durum = Durum.Sirada; s.Not = "Facebook bu kadar ileriye planlamadı; 29 gün kala gönderilecek. (" + ex.Message + ")";
+            }
             catch (Exception ex) { s.Durum = Durum.Hata; s.Not = ex.Message; }
             Calisiyor = false;
             depo.Kaydet(); Degisti(); Bitti(v, p);
@@ -245,7 +312,26 @@ namespace Technoscope
 
         void Kayit(Video v, int p, string id)
         {
-            lock (depo.Kilit) depo.Gecmis.Add(new Gecmis { Parmak = v.Parmak, Platform = depo.Anahtar(p), VideoId = id, Tarih = DateTime.Now });
+            lock (depo.Kilit) depo.Gecmis.Add(new Gecmis { Parmak = v.Parmak, Platform = Depo.Anahtar(p, v.Isler[p].Sayfa == "" ? (p == 3 ? depo.Ayar.FbSayfa2Id : depo.Ayar.FbSayfaId) : v.Isler[p].Sayfa), VideoId = id, Tarih = DateTime.Now });
+        }
+    }
+
+    // ================= Platformda zaten olanlar =================
+    public static class Yuklu
+    {
+        // Başlık, dosya adı ya da (Facebook / Instagram'da) yazı aynıysa o video zaten yüklüdür
+        public static PlatformVideo Bul(Video v, int p, List<PlatformVideo> l)
+        {
+            string baslik = Dosyalar.Sade(v.Baslik), dosya = Dosyalar.Sade(Path.GetFileNameWithoutExtension(v.Dosya)), aciklama = Dosyalar.Sade(v.Aciklama), yazi = Dosyalar.Sade(Gonderici.InstagramYazisi(v));
+            return l.FirstOrDefault(x =>
+            {
+                var xb = Dosyalar.Sade(x.Baslik);
+                if (xb != "" && (xb == baslik || xb == dosya)) return true;
+                if (p == 0) return x.Dosya != "" && Dosyalar.Sade(Path.GetFileNameWithoutExtension(x.Dosya)) == dosya;
+                var xy = Dosyalar.Sade(x.Yazi);
+                if (p == 2) return xy != "" && (xy == yazi || Dosyalar.Sade(x.Yazi.Split('\n')[0]) == baslik && baslik != "");
+                return xb == "" && xy != "" && xy == aciklama;
+            });
         }
     }
 

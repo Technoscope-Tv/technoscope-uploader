@@ -124,8 +124,10 @@ namespace Technoscope
 
             // Sıra kuralları
             var simdi = DateTime.Now;
-            var w = new Video { Zaman = simdi.AddDays(40) };
-            Kontrol(Gonderici.Hazir(w, 0, simdi) && !Gonderici.Hazir(w, 1, simdi) && !Gonderici.Hazir(w, 2, simdi), "40 gün sonrası: yalnız YouTube hemen yüklenir");
+            var w = new Video { Zaman = simdi.AddDays(200) };
+            Kontrol(Gonderici.Hazir(w, 0, simdi) && !Gonderici.Hazir(w, 1, simdi) && !Gonderici.Hazir(w, 2, simdi), "200 gün sonrası: yalnız YouTube hemen yüklenir");
+            w.Zaman = simdi.AddDays(100);
+            Kontrol(Gonderici.Hazir(w, 1, simdi) && !Gonderici.Hazir(w, 1, simdi, true), "Facebook 6 aya kadar hemen; reddedilirse 29 gün");
             w.Zaman = simdi.AddDays(3);
             Kontrol(Gonderici.Hazir(w, 1, simdi) && !Gonderici.Hazir(w, 2, simdi), "3 gün sonrası: Facebook hemen planlanır, Instagram bekler");
             w.Zaman = simdi.AddMinutes(-1);
@@ -162,6 +164,20 @@ namespace Technoscope
             var eskiListe = Path.Combine(k, "eski"); Directory.CreateDirectory(eskiListe);
             File.WriteAllText(Path.Combine(eskiListe, "liste.json"), "[{\"Dosya\":\"a.mp4\",\"Isler\":[{},{},{}]}]");
             Kontrol(new Depo(eskiListe).Videolar.Single().Isler.Length == 4, "v2.0 listesi okunuyor");
+
+            // Preset
+            d.PresetKaydet("Almanca");
+            d.PresetAc("");
+            a.FbSayfaId = "56"; a.FbSayfaJeton = Gizle.Sakla("sj2"); a.FbSayfa2Id = ""; d.PresetKaydet("Türkçe");
+            d.PresetAc("Almanca");
+            Kontrol(a.FbSayfaId == "55" && a.FbSayfa2Id == "56" && v.Preset == "Almanca", "Preset: liste ve Sayfa seçimi geri geliyor");
+            var bekleyen = new Video { Dosya = dosya, Zaman = DateTime.Now.AddDays(2), Fb = true, Preset = "Türkçe", Parmak = "x" };
+            bekleyen.Isler[1] = new Is { Durum = Durum.Sirada, Sayfa = "56" }; d.Videolar.Add(bekleyen);
+            Kontrol(g.Tur() && bekleyen.Isler[1].Durum == Durum.Tamam, "Kapalı preset'teki video kendi Sayfasına gidiyor " + bekleyen.Isler[1].Not);
+
+            // Platformda zaten olanlar
+            var pl = new List<PlatformVideo> { new PlatformVideo { Id = "1", Baslik = "Ders – Teil 10" }, new PlatformVideo { Id = "2", Dosya = "Ders 1.mov" } };
+            Kontrol(Yuklu.Bul(new Video { Dosya = "a.mov", Baslik = "Ders - Teil 1" }, 0, pl) == null && Yuklu.Bul(new Video { Dosya = "x/Ders 1.mov", Baslik = "z" }, 0, pl).Id == "2", "Yüklü kontrolü: Teil 1 ile Teil 10 karışmıyor, dosya adı tanınıyor");
 
             // Eksik bilgi
             var bos = new Video { Dosya = dosya, Baslik = "x" };

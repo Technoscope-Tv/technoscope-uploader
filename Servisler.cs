@@ -302,6 +302,27 @@ namespace Technoscope
             }
         }
 
+        // Kanaldaki videolar (planlanmış ve gizli olanlar dahil): başlık ve yüklenen dosya adı
+        public static List<PlatformVideo> Videolarim(Ayar a)
+        {
+            var v = Http.Gonder("GET", Api + "/channels?part=contentDetails&mine=true", Yetkili(a)).Kontrol().Veri;
+            var k = Json.Dizi(v, "items").FirstOrDefault();
+            var liste = Json.Yazi(k, "contentDetails.relatedPlaylists.uploads");
+            var l = new List<PlatformVideo>(); string sayfa = null;
+            if (liste == null) return l;
+            do
+            {
+                v = Http.Gonder("GET", Api + "/playlistItems?part=contentDetails&maxResults=50&playlistId=" + liste + (sayfa == null ? "" : "&pageToken=" + sayfa), Yetkili(a)).Kontrol().Veri;
+                var kimlikler = Json.Dizi(v, "items").Select(o => Json.Yazi(o, "contentDetails.videoId")).Where(x => x != null).ToArray();
+                sayfa = Json.Yazi(v, "nextPageToken");
+                if (kimlikler.Length == 0) continue;
+                var d = Http.Gonder("GET", Api + "/videos?part=snippet,fileDetails&id=" + string.Join(",", kimlikler), Yetkili(a)).Kontrol().Veri;
+                foreach (var o in Json.Dizi(d, "items"))
+                    l.Add(new PlatformVideo { Id = Json.Yazi(o, "id"), Baslik = Json.Yazi(o, "snippet.title") ?? "", Dosya = Json.Yazi(o, "fileDetails.fileName") ?? "" });
+            } while (sayfa != null);
+            return l;
+        }
+
         public static void ListeyeEkle(Ayar a, string liste, string video)
         {
             var g = Json.Yaz(new { snippet = new { playlistId = liste, resourceId = new { kind = "youtube#video", videoId = video } } });
@@ -333,6 +354,33 @@ namespace Technoscope
             }
             if (l.Count == 0) throw new Exception("Bu jetonla yönettiğiniz bir Facebook Sayfası bulunamadı. İzin verirken Sayfanızı seçtiğinizden emin olun.");
             return l;
+        }
+
+        static List<PlatformVideo> Sayfalarda(string adres, string baslikAlani, string yaziAlani)
+        {
+            var l = new List<PlatformVideo>();
+            for (int n = 0; adres != null && n < 50; n++)
+            {
+                var v = Http.Gonder("GET", adres).Kontrol().Veri;
+                foreach (var o in Json.Dizi(v, "data"))
+                    l.Add(new PlatformVideo { Id = Json.Yazi(o, "id"), Baslik = Json.Yazi(o, baslikAlani) ?? "", Yazi = Json.Yazi(o, yaziAlani) ?? "" });
+                adres = Json.Yazi(v, "paging.next");
+            }
+            return l;
+        }
+        public static List<PlatformVideo> FacebookVideolari(string sayfaId, string sayfaJeton)
+        {
+            return Sayfalarda(Api + "/" + sayfaId + "/videos?" + Http.Form("fields", "id,title,description", "limit", "100", "access_token", Gizle.Ac(sayfaJeton)), "title", "description");
+        }
+        public static List<PlatformVideo> InstagramVideolari(string igId, string sayfaJeton)
+        {
+            return Sayfalarda(Api + "/" + igId + "/media?" + Http.Form("fields", "id,caption", "limit", "100", "access_token", Gizle.Ac(sayfaJeton)), "title", "caption");
+        }
+
+        public static bool PlanHatasi(string h)
+        {
+            h = (h ?? "").ToLowerInvariant();
+            return h.Contains("schedul") || h.Contains("publish time") || h.Contains("publish_time") || h.Contains("planla");
         }
 
         public static string FacebookGonder(Ayar a, string sayfaId, string sayfaJeton, string dosya, string baslik, string aciklama, DateTime? planla, Action<int> yuzde)
@@ -370,6 +418,7 @@ namespace Technoscope
             Cevap y;
             try { y = Http.Gonder("POST", adres, null, Http.FormTuru, form); }
             catch (IOException ex) { throw new BelirsizHata("Facebook'un cevabı alınamadı. Video Sayfada oluşmuş olabilir; kontrol edin. " + ex.Message); }
+            if (!y.Tamam && y.Kod < 500 && planla != null && planla.Value - DateTime.Now > Gonderici.FbKisa && PlanHatasi(y.Hata)) throw new PlanRed(y.Hata);
             y.Kontrol();
             yuzde(100);
             return id;
@@ -396,12 +445,12 @@ namespace Technoscope
             return Http.Gonder("POST", adres, null, "multipart/form-data; boundary=" + sinir, ham: ms.ToArray());
         }
 
-        public static string InstagramGonder(Ayar a, string dosya, string yazi, Action<int> yuzde, Func<bool> iptal)
+        public static string InstagramGonder(string igId, string sayfaJeton, string dosya, string yazi, Action<int> yuzde, Func<bool> iptal)
         {
-            if (string.IsNullOrEmpty(a.IgId)) throw new Exception("Instagram bağlı değil (Instagram bölümüne bakın).");
+            if (string.IsNullOrEmpty(igId)) throw new Exception("Instagram bağlı değil (Instagram bölümüne bakın).");
             long boy = new FileInfo(dosya).Length;
-            string jeton = Gizle.Ac(a.FbSayfaJeton);
-            var v = Http.Gonder("POST", Api + "/" + a.IgId + "/media", null, Http.FormTuru,
+            string jeton = Gizle.Ac(sayfaJeton);
+            var v = Http.Gonder("POST", Api + "/" + igId + "/media", null, Http.FormTuru,
                 Http.Form("upload_type", "resumable", "media_type", "REELS", "caption", yazi, "access_token", jeton)).Kontrol().Veri;
             var kap = Json.Yazi(v, "id");
             var b = Oauth(jeton); b["offset"] = "0"; b["file_size"] = boy.ToString();
@@ -419,7 +468,7 @@ namespace Technoscope
                 Thread.Sleep(Bekleme);
             }
             Cevap y;
-            try { y = Http.Gonder("POST", Api + "/" + a.IgId + "/media_publish", null, Http.FormTuru, Http.Form("creation_id", kap, "access_token", jeton)); }
+            try { y = Http.Gonder("POST", Api + "/" + igId + "/media_publish", null, Http.FormTuru, Http.Form("creation_id", kap, "access_token", jeton)); }
             catch (IOException ex) { throw new BelirsizHata("Instagram'ın cevabı alınamadı. Video yayınlanmış olabilir; kontrol edin. " + ex.Message); }
             var id = Json.Yazi(y.Kontrol().Veri, "id");
             yuzde(100);
@@ -427,6 +476,8 @@ namespace Technoscope
         }
     }
 
+    public class PlatformVideo { public string Id, Baslik = "", Yazi = "", Dosya = ""; }
+    public class PlanRed : Exception { public PlanRed(string m) : base(m) { } }
     public class BelirsizHata : Exception { public BelirsizHata(string m) : base(m) { } }
     public class MetaSayfa { public string Id, Ad, Jeton, IgId, IgAd; public override string ToString() { return Ad; } }
 }

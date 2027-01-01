@@ -4,12 +4,19 @@
 1. Videolar bölümünde "Video ekle" ya da "Klasör ekle".
 2. Videoyu seçin: başlık, açıklama, tarih (kutuyu işaretleyin), saat, platform (iki Facebook Sayfası seçtiyseniz her biri ayrı kutu) ve YouTube oynatma listesi.
 3. İsterseniz "Word'den açıklama al" ve "Excel'den tarih al" (aşağıda). Aktarmadan önce ne yazılacağı gösterilir.
-4. Videoları seçip (Ctrl ya da Shift ile birden çok) "Seçilenleri gönder".
+4. "Seçilenleri gönder": kutusu işaretli ve henüz gönderilmemiş bütün videolar gider (önce kaç video olduğu sorulur).
+5. Birden çok videoyu Shift ile seçince platform kutuları ve oynatma listesi hepsine uygulanır.
+
+## Preset
+"Preset kaydet" açık listeye ad verir (ör. Almanca); liste, tarihler, işaretler ve Facebook Sayfa seçimi saklanır. "Preset aç" ile kaldığınız yerden devam edersiniz. Kapalı preset'te sırada bekleyen videolar da program açıkken gönderilir.
+
+## Yüklüleri kontrol et
+YouTube, Facebook ve Instagram'daki videolarınızla başlık / dosya adı / yazı karşılaştırılır. Onaylarsanız bulunanlar "yüklü" işaretlenir. Facebook'ta planlanmış, henüz yayınlanmamış videolar listede çıkmayabilir.
 Yükleme sürerken başka videolarla çalışabilirsiniz.
 
 ## Ne zaman program açık olmalı?
 - YouTube: video hemen yüklenir, YouTube seçtiğiniz saatte kendisi yayınlar.
-- Facebook: 29 güne kadar olanlar hemen yüklenip planlanır. Daha ilerisi için program açık olmalı.
+- Facebook: 6 aya kadar olanlar hemen yüklenip planlanır. Facebook reddederse 29 gün kala gönderilir; o durumda program açık olmalı.
 - Instagram: planlama yok. Program o saatte açık olmalı.
 - Saati geçmiş video, size sorulmadan gönderilmez.
 
