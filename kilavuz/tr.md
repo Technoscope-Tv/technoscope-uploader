@@ -11,7 +11,7 @@
 Facebook'a bağlanınca her Sayfa için bir sekme açılır; sekmedeki videolar o Sayfaya gider. Adını değiştirmek için sekmeye çift tıklayın. "+" yeni sekme ekler (birden çok Sayfanız varsa hangisine göndereceği sorulur). Aynı videoyu iki sekmeye ekleyip iki Sayfaya gönderebilirsiniz. Başka sekmede sırada bekleyen videolar da program açıkken gönderilir. "Seçilenleri gönder" yalnız açık sekmeyi gönderir; "Yüklemeyi durdur" bütün sekmeleri durdurur.
 
 ## Yüklüleri kontrol et
-YouTube, Facebook ve Instagram'daki videolarınızla başlık / dosya adı / yazı karşılaştırılır. Onaylarsanız bulunanlar "yüklü" işaretlenir. Yüklü videoların YouTube ve Facebook'taki tarihleri de okunur; platformda değiştirdiğiniz tarih listede gösterilir ve onaylarsanız programa alınır. Facebook'ta planlanmış, henüz yayınlanmamış videolar listede çıkmayabilir.
+YouTube, Facebook ve Instagram'daki videolarınızla başlık / dosya adı / yazı karşılaştırılır. Onaylarsanız bulunanlar "yüklü" işaretlenir. "YouTube yayın", "Facebook yayın" ve "Instagram yayın" sütunları o platformdaki tarihi gösterir; bu tarihler de kontrol sırasında okunur. Farklıysa videoyu seçip doğru tarihi yazın ve "Tarihi güncelle"ye basın. Facebook'ta planlanmış, henüz yayınlanmamış videolar listede çıkmayabilir.
 Yükleme sürerken başka videolarla çalışabilirsiniz.
 
 ## Ne zaman program açık olmalı?

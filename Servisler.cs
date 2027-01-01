@@ -431,6 +431,12 @@ namespace Technoscope
             return PlatformTarihi.Oku(Json.Yazi(v, "scheduled_publish_time"));
         }
 
+        public static DateTime? InstagramTarih(string id, string sayfaJeton)
+        {
+            var v = Http.Gonder("GET", Api + "/" + id + "?" + Http.Form("fields", "timestamp", "access_token", Gizle.Ac(sayfaJeton))).Kontrol().Veri;
+            return PlatformTarihi.Oku(Json.Yazi(v, "timestamp"));
+        }
+
         public static bool PlanHatasi(string h)
         {
             h = (h ?? "").ToLowerInvariant();

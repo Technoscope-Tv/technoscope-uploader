@@ -191,11 +191,8 @@ namespace Technoscope
             DateTime okunan;
             Kontrol(YouTube.Tarihler(a, new List<string> { "yt9" }).TryGetValue("yt9", out okunan) && okunan == mart1, "YouTube'daki tarih okunuyor");
             Kontrol(Meta.Tarih("fb9", Gizle.Sakla("sj")) == mart1.AddDays(1) && PlatformTarihi.Oku("1803902400") == mart1, "Facebook'taki tarih okunuyor");
-            bool celiski;
-            var tv = new Video { Zaman = mart1 };
-            Kontrol(Yuklu.YeniTarih(tv, mart1.AddDays(5), mart1, out celiski) == mart1.AddDays(5) && !celiski
-                && Yuklu.YeniTarih(tv, mart1.AddDays(5), mart1.AddDays(6), out celiski) == null && celiski
-                && Yuklu.YeniTarih(tv, mart1, null, out celiski) == null && !celiski, "Değişen tarih seçiliyor, çelişki değiştirilmiyor");
+            d.Kaydet();
+            Kontrol(new Depo(Path.Combine(k, "depo")).Videolar[0].Isler[0].Yayin == v.Isler[0].Yayin && v.Isler[0].Yayin != null, "Platform tarihi saklanıyor");
 
             // Sekmeler
             var st = Path.Combine(k, "sekme"); var ds = new Depo(st);

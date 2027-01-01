@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("YouTube, Facebook ve Instagram video yükleyici")]
-[assembly: AssemblyVersion("17.0.0.0")]
-[assembly: AssemblyFileVersion("17.0.0.0")]
+[assembly: AssemblyVersion("18.0.0.0")]
+[assembly: AssemblyFileVersion("18.0.0.0")]
 
 namespace Technoscope
 {
@@ -349,7 +349,7 @@ namespace Technoscope
             sekmeSatiri = new Panel { Location = new Point(0, 38), Size = new Size(556, 28) };
             p.Controls.Add(sekmeSatiri);
             liste = new ListView { Location = new Point(0, 70), Size = new Size(556, 332), View = View.Details, FullRowSelect = true, MultiSelect = true, HideSelection = false, ShowItemToolTips = true };
-            liste.Columns.Add("Video", 190); liste.Columns.Add("Tarih", 104);
+            liste.Columns.Add("Video", 190); liste.Columns.Add("Tarih", 96);
             foreach (var n in Sutunlar) liste.Columns.Add(depo.Ad(n), 85);
             liste.ColumnClick += (o, e) => { if (e.Column <= 1) Sirala(e.Column); };
             liste.KeyDown += (o, e) => { if (e.Control && e.KeyCode == Keys.A) { foreach (ListViewItem it in liste.Items) it.Selected = true; e.Handled = e.SuppressKeyPress = true; } };
@@ -516,6 +516,7 @@ namespace Technoscope
                                 var b = s.Sayfa == "" ? null : depo.Sayfa(s.Sayfa);
                                 Meta.TarihGuncelle(s.VideoId, b != null ? b.Jeton : a.FbSayfaJeton, v.Zaman);
                             }
+                            s.Yayin = v.Zaman;
                             s.Not = "Tarih güncellendi: " + v.Zaman.ToString("dd.MM.yyyy HH:mm");
                             sonuc.Add("✓ " + ad + v.Zaman.ToString("dd.MM.yyyy HH:mm"));
                         }
@@ -524,6 +525,7 @@ namespace Technoscope
             }, () =>
             {
                 depo.Kaydet();
+                foreach (ListViewItem it in liste.Items) Satir(it);
                 SeciliyiGoster();
                 Uyar(string.Join("\n", sonuc));
             });
@@ -550,7 +552,7 @@ namespace Technoscope
             {
                 case Durum.Sirada: return "Sırada";
                 case Durum.Yukleniyor: return "%" + s.Yuzde;
-                case Durum.Tamam: return "✓ Tamam";
+                case Durum.Tamam: return s.Yayin == null ? "✓ Tamam" : "✓ " + s.Yayin.Value.ToString("dd.MM HH:mm");
                 case Durum.Hata: return "Hata";
                 case Durum.Kacti: return "Saati geçti";
                 case Durum.Belirsiz: return "Kontrol et";
@@ -1136,7 +1138,7 @@ namespace Technoscope
             {
                 for (int i = 0; i < liste.Columns.Count; i++)
                 {
-                    if (i >= 2) { int p = Sutunlar[i - 2]; liste.Columns[i].Text = depo.Ad(p); }
+                    if (i >= 2) { int p = Sutunlar[i - 2]; liste.Columns[i].Text = depo.Ad(p) + " yayın"; }
                 }
                 SutunlariAyarla();
                 foreach (ListViewItem it in liste.Items) Satir(it);
@@ -1257,7 +1259,7 @@ namespace Technoscope
             var sayfaKimlik = new[] { "", s1, s1 };
             var bulunan = new List<Tuple<Video, int, PlatformVideo>>();
             var hatalar = new List<string>();
-            var ytTarih = new Dictionary<Video, DateTime>(); var fbTarih = new Dictionary<Video, DateTime>();
+            var ytTarih = new Dictionary<Video, DateTime>(); var fbTarih = new Dictionary<Video, DateTime>(); var igTarih = new Dictionary<Video, DateTime>();
             ArkaPlan("Platformlardaki videolar alınıyor…", () =>
             {
                 var kaynaklar = new List<KeyValuePair<int, Func<List<PlatformVideo>>>>();
@@ -1305,44 +1307,50 @@ namespace Technoscope
                     try { var t = Meta.Tarih(id, jeton); if (t != null) fbTarih[v] = t.Value; }
                     catch (Exception ex) { hatalar.Add("Facebook tarihleri: " + ex.Message); break; }
                 }
+                foreach (var v in videolar)
+                {
+                    var id = kimlik(v, 2);
+                    if (string.IsNullOrEmpty(id) || j1 == "") continue;
+                    try { var t = Meta.InstagramTarih(id, j1); if (t != null) igTarih[v] = t.Value; }
+                    catch (Exception ex) { hatalar.Add("Instagram tarihleri: " + ex.Message); break; }
+                }
             }, () =>
             {
                 if (hatalar.Count > 0) Uyar("Kontrol edilemeyenler:\n" + string.Join("\n", hatalar));
-                var tarihler = new List<KeyValuePair<Video, DateTime>>();
-                var degisen = new List<string>(); var celisen = new List<string>();
-                const string bicim = "dd.MM.yyyy HH:mm";
-                foreach (var v in videolar)
+                // Platformdaki tarihler listeye yazılır; programdaki yayın tarihi değişmez
+                Func<int> tarihleriYaz = () =>
                 {
-                    DateTime y, f_; DateTime? yt = ytTarih.TryGetValue(v, out y) ? y : (DateTime?)null, fb = fbTarih.TryGetValue(v, out f_) ? f_ : (DateTime?)null;
-                    bool celiski;
-                    var yeni = Yuklu.YeniTarih(v, yt, fb, out celiski);
-                    string ad = "● " + Path.GetFileName(v.Dosya) + ": ";
-                    if (celiski) celisen.Add(ad + "YouTube " + yt.Value.ToString(bicim) + " · Facebook " + fb.Value.ToString(bicim));
-                    if (yeni == null || v.Isler.Any(s => s.Durum == Durum.Yukleniyor)) continue;
-                    tarihler.Add(new KeyValuePair<Video, DateTime>(v, yeni.Value));
-                    var platformlar = new List<string>();
-                    if (yt != null) platformlar.Add("YouTube: " + yt.Value.ToString(bicim));
-                    if (fb != null) platformlar.Add("Facebook: " + fb.Value.ToString(bicim));
-                    degisen.Add(ad + (v.TarihVar ? v.Zaman.ToString(bicim) : "—") + " → " + yeni.Value.ToString(bicim) + "\r\n      " + string.Join(" · ", platformlar));
-                }
-                if (bulunan.Count == 0 && degisen.Count == 0 && celisen.Count == 0) { AltDurum("Yeni yüklü video ya da farklı tarih bulunamadı.", Metin); return; }
-                var sb = new StringBuilder();
-                if (bulunan.Count > 0)
+                    var alinan = new[] { ytTarih, fbTarih, igTarih };
+                    var yazilan = new HashSet<Video>();
+                    lock (depo.Kilit)
+                        foreach (var v in videolar)
+                            for (int p = 0; p < Video.Adet; p++)
+                            {
+                                DateTime t;
+                                if (v.Isler[p].Durum != Durum.Tamam || !alinan[p].TryGetValue(v, out t)) continue;
+                                v.Isler[p].Yayin = t; yazilan.Add(v);
+                            }
+                    depo.Kaydet();
+                    foreach (ListViewItem it in liste.Items) Satir(it);
+                    return yazilan.Count;
+                };
+                if (bulunan.Count == 0)
                 {
-                    sb.Append("Bunlar zaten yüklü görünüyor. İşaretlenirse bir daha gönderilmez.\r\n\r\n");
-                    foreach (var g in bulunan.GroupBy(b => b.Item1))
-                        sb.AppendLine("● " + Path.GetFileName(g.Key.Dosya) + " — " + string.Join(", ", g.Select(b => depo.Ad(b.Item2))));
-                    sb.AppendLine();
+                    int n = tarihleriYaz();
+                    SeciliyiGoster();
+                    AltDurum(n > 0 ? n + " videonun platform tarihi listeye yazıldı." : "Platformlarda bu videolardan bulunamadı.", Metin);
+                    return;
                 }
-                if (degisen.Count > 0) sb.Append("Tarihi platformda farklı. İşaretlenirse programdaki tarih değişir (platformda bir şey değişmez).\r\n\r\n" + string.Join("\r\n", degisen) + "\r\n\r\n");
-                if (celisen.Count > 0) sb.Append("YouTube ve Facebook'ta ayrı tarihler var; programdaki tarih değiştirilmez.\r\n\r\n" + string.Join("\r\n", celisen));
+                var sb = new StringBuilder("Bunlar zaten yüklü görünüyor. İşaretlenirse bir daha gönderilmez.\r\n\r\n");
+                foreach (var g in bulunan.GroupBy(b => b.Item1))
+                    sb.AppendLine("● " + Path.GetFileName(g.Key.Dosya) + " — " + string.Join(", ", g.Select(b => depo.Ad(b.Item2))));
                 using (var f = Pencere("Yüklü olanlar", sb.ToString()))
                 {
                     var tamam = Dugme("İşaretle", 392, 474, 110, () => { }); tamam.DialogResult = DialogResult.OK;
                     var vazgec = Dugme("Vazgeç", 510, 474, 110, () => { }); vazgec.DialogResult = DialogResult.Cancel;
                     f.Controls.Add(tamam); f.Controls.Add(vazgec); f.CancelButton = vazgec;
                     Tema.Uygula(f);
-                    if (f.ShowDialog(this) != DialogResult.OK) return;
+                    if (f.ShowDialog(this) != DialogResult.OK) { tarihleriYaz(); return; }
                 }
                 lock (depo.Kilit)
                     foreach (var b in bulunan)
@@ -1352,11 +1360,9 @@ namespace Technoscope
                         v.Isler[p] = new Is { Durum = Durum.Tamam, Yuzde = 100, VideoId = b.Item3.Id, Sayfa = sayfaKimlik[p], Not = "Platformda zaten var" };
                         depo.Gecmis.Add(new Gecmis { Parmak = v.Parmak, Platform = Depo.Anahtar(p, sayfaKimlik[p]), VideoId = b.Item3.Id, Tarih = DateTime.Now });
                     }
-                lock (depo.Kilit) foreach (var t in tarihler) t.Key.Zaman = t.Value;
-                depo.Kaydet();
-                foreach (ListViewItem it in liste.Items) Satir(it);
+                tarihleriYaz();
                 SeciliyiGoster();
-                AltDurum(bulunan.Count + " kayıt yüklü olarak işaretlendi, " + tarihler.Count + " tarih güncellendi.", Tema.Yesil);
+                AltDurum(bulunan.Count + " kayıt yüklü olarak işaretlendi.", Tema.Yesil);
             });
         }
 
@@ -1403,7 +1409,7 @@ namespace Technoscope
         void SutunlariAyarla()
         {
             float olcek = Math.Max(1f, CurrentAutoScaleDimensions.Width / 96f);
-            var en = new[] { 190, 104, 85, 85, 85 };
+            var en = new[] { 190, 96, 106, 106, 106 };
             int toplam = 0;
             for (int i = 1; i < en.Length; i++) { liste.Columns[i].Width = (int)(en[i] * olcek); toplam += liste.Columns[i].Width; }
             liste.Columns[0].Width = Math.Max((int)(en[0] * olcek), liste.ClientSize.Width - toplam - 4);

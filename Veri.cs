@@ -17,7 +17,8 @@ namespace Technoscope
 
     public class Is
     {
-        public Durum Durum; public int Yuzde; public string Not = "", VideoId = ""; public bool HemenOk; public string Sayfa = "";   // sıraya alınırken seçili Facebook Sayfası
+        public Durum Durum; public int Yuzde; public string Not = "", VideoId = ""; public bool HemenOk; public DateTime? Yayin;   // platformdaki yayın tarihi
+        public string Sayfa = "";   // sıraya alınırken seçili Facebook Sayfası
     }
 
     public class Video
@@ -96,6 +97,7 @@ namespace Technoscope
                 // Eski sürümün uzun, İngilizce bekleme notu
                 if (v.Isler.Length > 1 && v.Isler[1].Durum == Durum.Sirada && v.Isler[1].Not.StartsWith("Facebook bu kadar ileriye")) v.Isler[1].Not = Gonderici.BeklemeYazisi(v);
                 if (v.Isler.Length > 3 && v.Isler[3].Durum == Durum.Sirada && v.Isler[3].Not.StartsWith("Facebook bu kadar ileriye")) v.Isler[3].Not = Gonderici.BeklemeYazisi(v);
+                foreach (var i in v.Isler) if (i.Yayin != null) i.Yayin = Yerel(i.Yayin.Value);
                 foreach (var i in v.Isler)
                     if (i.Durum == Durum.Yukleniyor) { i.Durum = Durum.Belirsiz; i.Not = "Program yükleme sürerken kapanmış. Platformda kontrol edin."; }
             }
@@ -474,6 +476,7 @@ namespace Technoscope
                     Kayit(v, p, s.VideoId);
                 }
                 if (s.Not == "") s.Not = planli && p != 2 ? "Planlandı" : "Yayınlandı";
+                s.Yayin = planli && p != 2 ? zaman : DateTime.Now;
                 s.Yuzde = 100; s.Durum = Durum.Tamam;
             }
             catch (BelirsizHata ex) { s.Durum = Durum.Belirsiz; s.Not = ex.Message; }
@@ -514,19 +517,6 @@ namespace Technoscope
     // ================= Platformda zaten olanlar =================
     public static class Yuklu
     {
-        static bool Ayni(DateTime a, DateTime b) { return Math.Abs((a - b).TotalMinutes) < 1; }
-
-        // Platformda değiştirilen tarih. Programdakinden farklı olan alınır; iki platform da farklı ve
-        // birbirinden de farklıysa seçilmez (celiski)
-        public static DateTime? YeniTarih(Video v, DateTime? youtube, DateTime? facebook, out bool celiski)
-        {
-            celiski = false;
-            var farkli = new[] { youtube, facebook }.Where(t => t != null && !(v.TarihVar && Ayni(t.Value, v.Zaman))).Select(t => t.Value).ToList();
-            if (farkli.Count == 0) return null;
-            if (farkli.Count == 2 && !Ayni(farkli[0], farkli[1])) { celiski = true; return null; }
-            return farkli[0];
-        }
-
         // Başlık, dosya adı ya da (Facebook / Instagram'da) yazı aynıysa o video zaten yüklüdür
         public static PlatformVideo Bul(Video v, int p, List<PlatformVideo> l)
         {
