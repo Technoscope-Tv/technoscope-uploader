@@ -18,8 +18,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("YouTube, Facebook ve Instagram video yükleyici")]
-[assembly: AssemblyVersion("21.0.0.0")]
-[assembly: AssemblyFileVersion("21.0.0.0")]
+[assembly: AssemblyVersion("22.0.0.0")]
+[assembly: AssemblyFileVersion("22.0.0.0")]
 
 namespace Technoscope
 {
@@ -276,7 +276,7 @@ namespace Technoscope
             bittiOlay = (v, p) =>
             {
                 var s = v.Isler[p];
-                lock (haberler) haberler.Add(depo.Ad(p, s.Sayfa) + ": " + Path.GetFileName(v.Dosya) + " — " + (s.Durum == Durum.Tamam || s.Durum == Durum.Sirada ? s.Not : "hata: " + s.Not));
+                lock (haberler) haberler.Add(Gonderici.BittiYazisi(s, depo.Ad(p, s.Sayfa), Path.GetFileName(v.Dosya)));
             };
             gonderici.Degisti += degistiOlay; gonderici.Bitti += bittiOlay;
             zamanlayici = new System.Windows.Forms.Timer { Interval = 400 };

@@ -506,6 +506,23 @@ namespace Technoscope
         // Facebook'un reddettiği ileri tarih: video programda bekler
         public static string BeklemeYazisi(Video v) { return "Sırada: " + (v.Zaman - FbKisa).ToString("dd.MM.yyyy") + " tarihinde gönderilecek"; }
 
+        // Yükleme bitince alttaki satırda yazan cümle
+        public static string BittiYazisi(Is s, string yer, string dosya)
+        {
+            if (s.Durum == Durum.Tamam && s.Not == "Planlandı" && s.Yayin != null)
+                return "✓ Yüklendi, " + s.Yayin.Value.ToString("dd.MM.yyyy HH:mm") + "'" + SaatEki(s.Yayin.Value) + " yayınlanacak. " + yer + ": " + dosya;
+            if (s.Durum == Durum.Tamam && s.Not == "Yayınlandı") return "✓ Yayınlandı. " + yer + ": " + dosya;
+            return yer + ": " + dosya + " — " + (s.Durum == Durum.Tamam || s.Durum == Durum.Sirada ? s.Not : "hata: " + s.Not);
+        }
+
+        // "19:00'da", "18:00'de": son okunan sayıya göre ek
+        static string SaatEki(DateTime t)
+        {
+            int n = t.Minute != 0 ? t.Minute : t.Hour;
+            if (n % 10 != 0) return new[] { "de", "de", "te", "te", "te", "da", "de", "de", "da" }[n % 10 - 1];
+            return new[] { "da", "da", "de", "da", "ta", "de" }[n / 10];
+        }
+
         public static string InstagramYazisi(Video v) { return (v.Baslik + "\n\n" + v.Aciklama).Trim(); }
 
         void Kayit(Video v, int p, string id)

@@ -195,6 +195,8 @@ namespace Technoscope
             Kontrol(Meta.Bulunamadi("(400) Unsupported get request. Object with ID '1' does not exist") && !Meta.Bulunamadi("(400) Invalid OAuth access token"), "Facebook'ta bulunamayan video ayırt ediliyor");
             var yk = Meta.YeniKayit(new Video { Baslik = "Yeni kayıt", Dosya = "a.mp4" }, "88", Gizle.Sakla("sj"), "eski");
             Kontrol(yk != null && yk.Id == "fbyeni" && yk.Tarih == mart1, "Bulunamayan video planlananlarda başlığından bulunuyor");
+            Func<int, string> biten = saat => Gonderici.BittiYazisi(new Is { Durum = Durum.Tamam, Not = "Planlandı", Yayin = new DateTime(2027, 1, 12, saat, 0, 0) }, "Sayfa", "a.mp4");
+            Kontrol(biten(19) == "✓ Yüklendi, 12.01.2027 19:00'da yayınlanacak. Sayfa: a.mp4" && biten(18).Contains("18:00'de"), "Yükleme bitince yayın tarihi yazıyor");
             d.Kaydet();
             Kontrol(new Depo(Path.Combine(k, "depo")).Videolar[0].Isler[0].Yayin == v.Isler[0].Yayin && v.Isler[0].Yayin != null, "Platform tarihi saklanıyor");
 
